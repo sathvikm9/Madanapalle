@@ -5,6 +5,7 @@ import {
   BMS_DISCOVERY_INTERVAL_MS,
   BMS_DISCOVERY_PREFLIGHT_MS,
   BMS_TESTING_VENUE_CODES,
+  activateDistrictSessionControl,
   bmsCaptureClaimThrough,
   bmsCaptureWaitMs,
   bmsDiscoveryIsActionable,
@@ -339,6 +340,37 @@ test("District seat parser counts Sai Chitra unavailable seats and rejects parti
   assert.equal(result.sold, 24);
   assert.equal(result.collectionPaise, 225_300);
   assert.throws(() => parseDistrictSeatCategories(labels.slice(0, -1), districtShow), /expected 107/);
+});
+
+test("District capture waits for the exact show control to hydrate", async () => {
+  let checks = 0, waits = 0;
+  const page = {
+    evaluate: async (_callback, encodedSession) => {
+      assert.equal(encodedSession, "4903-session-exact");
+      checks += 1;
+      return checks === 3;
+    }
+  };
+  const selected = await activateDistrictSessionControl(page, "4903-session-exact", {
+    attempts: 4,
+    sleepImpl: async (duration) => {
+      assert.equal(duration, 250);
+      waits += 1;
+    }
+  });
+  assert.equal(selected, true);
+  assert.equal(checks, 3);
+  assert.equal(waits, 2);
+});
+
+test("District capture fails closed when the exact show control never appears", async () => {
+  let waits = 0;
+  const selected = await activateDistrictSessionControl({ evaluate: async () => false }, "missing-session", {
+    attempts: 3,
+    sleepImpl: async () => { waits += 1; }
+  });
+  assert.equal(selected, false);
+  assert.equal(waits, 2);
 });
 
 test("capture-service discovery schedules only the nineteenth-minute Ravi read", () => {

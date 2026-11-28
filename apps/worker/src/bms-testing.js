@@ -549,6 +549,29 @@ async function fetchBmsTestingCaptureBrowser(env, show, options = {}) {
   }, options.browser);
 }
 
+export async function activateDistrictSessionControl(page, encodedSession, options = {}) {
+  const attempts = Number.isInteger(options.attempts) ? options.attempts : 48;
+  const sleepImpl = options.sleepImpl || sleep;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const selected = await page.evaluate((targetSession) => {
+      for (const button of document.querySelectorAll("button")) {
+        const anchor = button.querySelector('a[href*="/movies/seat-layout/"]');
+        if (!anchor) continue;
+        try {
+          const candidate = new URL(anchor.href, location.origin);
+          if (candidate.searchParams.get("encsessionid") !== targetSession) continue;
+          button.click();
+          return true;
+        } catch { /* Ignore malformed provider links and keep looking. */ }
+      }
+      return false;
+    }, encodedSession);
+    if (selected) return true;
+    if (attempt + 1 < attempts) await sleepImpl(250);
+  }
+  return false;
+}
+
 async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
   const venue = venueForCode(show.venue_code || show.venueCode);
   if (venue?.venueCode !== "SCM") {
@@ -583,19 +606,10 @@ async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
     const response = await page.goto(theatreUrl.toString(), { waitUntil: "domcontentloaded", timeout: 20_000 });
     const html = await page.content();
     assertBrowserPage(html, response?.status(), "theatre schedule request", "District");
-    const selected = await page.evaluate((targetSession) => {
-      for (const button of document.querySelectorAll("button")) {
-        const anchor = button.querySelector('a[href*="/movies/seat-layout/"]');
-        if (!anchor) continue;
-        try {
-          const candidate = new URL(anchor.href, location.origin);
-          if (candidate.searchParams.get("encsessionid") !== targetSession) continue;
-          button.click();
-          return true;
-        } catch { /* Ignore malformed provider links and keep looking. */ }
-      }
-      return false;
-    }, encodedSession);
+    // The schedule data is present in __NEXT_DATA__ at domcontentloaded, but
+    // District hydrates the matching show control later. Wait for that exact
+    // session instead of treating the first unhydrated frame as a failure.
+    const selected = await activateDistrictSessionControl(page, encodedSession);
     if (!selected) {
       throw new BmsUpstreamError("District theatre page did not expose the exact Sai Chitra show control", {
         code: "session_control_missing",
@@ -1321,11 +1335,15 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
     LEFT JOIN bms_testing_capture_jobs ij ON ij.testing_show_id=test.id AND ij.phase='initial'
     LEFT JOIN bms_testing_capture_jobs fj ON fj.testing_show_id=test.id AND fj.phase='final'
     LEFT JOIN shows prod ON prod.id=(SELECT candidate.id FROM shows candidate WHERE candidate.venue_code=test.venue_code
-      AND candidate.show_date=test.show_date AND candidate.session_id=test.session_id AND candidate.is_current=1
-      ORDER BY candidate.updated_at DESC LIMIT 1)
+      AND candidate.show_date=test.show_date AND candidate.session_id=test.session_id
+      ORDER BY candidate.is_current DESC, candidate.updated_at DESC LIMIT 1)
     LEFT JOIN snapshots ps ON ps.id=(SELECT captured.id FROM snapshots captured WHERE captured.show_id=prod.id
       ORDER BY captured.is_final DESC, captured.captured_at DESC LIMIT 1)
-    WHERE test.show_date=? AND test.is_current=1 ${filter}
+    WHERE test.show_date=? ${filter}
+      AND test.id=(SELECT latest.id FROM bms_testing_shows latest
+        WHERE latest.venue_code=test.venue_code AND latest.show_date=test.show_date
+          AND latest.start_at=test.start_at
+        ORDER BY latest.id DESC LIMIT 1)
     ORDER BY test.start_at, CASE test.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END`)
     .bind(...(venueCode === "ALL" ? [date] : [date, venueCode])).all();
   const shows = (result.results || []).map((row) => {
