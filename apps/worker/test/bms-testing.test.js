@@ -17,6 +17,7 @@ import {
   parseBmsSeatCategories,
   parseBmsTheatreSchedule,
   parseDistrictSeatCategories,
+  parseDistrictSessionCapture,
   parseDistrictTheatreSchedule,
   validateServiceCapture
 } from "../src/bms-testing.js";
@@ -300,8 +301,8 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
             lang: "Telugu", scrnFmt: "2D", audi: "SP SAI CHITRA 4K LASER", contentId: 225928,
             encSessionId: "4903-35453__1795843800__753__2326006-obavdf-wtxilzqzsr",
             areas: [
-              { code: "1419", label: "RESERVED CL", price: 105 },
-              { code: "1420", label: "FIRST CL", price: 84 }
+              { code: "1419", label: "RESERVED CL", price: 105, sAvail: 279, sTotal: 317 },
+              { code: "1420", label: "FIRST CL", price: 84, sAvail: 107, sTotal: 107 }
             ]
           }]
         }]
@@ -319,6 +320,21 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
   assert.match(shows[0].providerUrl, /^https:\/\/www\.district\.in\/movies\/seat-layout\/wtxilzqzsr\?/);
   assert.match(shows[0].providerUrl, /encsessionid=4903-35453__1795843800__753__2326006-obavdf-wtxilzqzsr/);
   assert.deepEqual(shows[0].categories.map((item) => item.listPricePaise), [10_500, 8_400]);
+
+  const capture = parseDistrictSessionCapture(html, {
+    venue_code: "SCM",
+    show_date: "2026-11-28",
+    session_id: "35453__1795843800__753__2326006",
+    advertised_categories_json: JSON.stringify([
+      { name: "RESERVED CL", listPricePaise: 10_500 },
+      { name: "FIRST CL", listPricePaise: 8_400 }
+    ])
+  });
+  assert.equal(capture.capacity, 424);
+  assert.equal(capture.available, 386);
+  assert.equal(capture.sold, 38);
+  assert.equal(capture.collectionPaise, 380_000);
+  assert.equal(capture.captureEvidence, "provider_session_availability");
 });
 
 test("District seat parser counts Sai Chitra unavailable seats and rejects partial maps", () => {
@@ -345,13 +361,17 @@ test("District seat parser counts Sai Chitra unavailable seats and rejects parti
 test("District capture waits for the exact show control to hydrate", async () => {
   let checks = 0, waits = 0;
   const page = {
-    evaluate: async (_callback, encodedSession) => {
-      assert.equal(encodedSession, "4903-session-exact");
+    evaluate: async (_callback, target) => {
+      assert.equal(target.encodedSession, "4903-session-exact");
+      assert.equal(target.showTimeLabel, "02:15 PM");
       checks += 1;
       return checks === 3;
     }
   };
-  const selected = await activateDistrictSessionControl(page, "4903-session-exact", {
+  const selected = await activateDistrictSessionControl(page, {
+    encodedSession: "4903-session-exact",
+    showTimeLabel: "02:15 PM"
+  }, {
     attempts: 4,
     sleepImpl: async (duration) => {
       assert.equal(duration, 250);
@@ -365,7 +385,10 @@ test("District capture waits for the exact show control to hydrate", async () =>
 
 test("District capture fails closed when the exact show control never appears", async () => {
   let waits = 0;
-  const selected = await activateDistrictSessionControl({ evaluate: async () => false }, "missing-session", {
+  const selected = await activateDistrictSessionControl({ evaluate: async () => false }, {
+    encodedSession: "missing-session",
+    showTimeLabel: "09:15 PM"
+  }, {
     attempts: 3,
     sleepImpl: async () => { waits += 1; }
   });

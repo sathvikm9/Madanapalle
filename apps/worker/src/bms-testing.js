@@ -290,6 +290,60 @@ export function parseDistrictSeatCategories(labels, show) {
   return calculateCollection(categories);
 }
 
+export function parseDistrictSessionCapture(html, show) {
+  const venue = venueForCode(show.venue_code || show.venueCode);
+  if (venue?.venueCode !== "SCM") throw new Error("District session capture is approved only for Sai Chitra");
+  const showDate = String(show.show_date || show.showDate || "");
+  const sessionId = String(show.session_id || show.sessionId || "");
+  const payload = districtCinemaPayload(districtNextData(html), venue, showDate);
+  const arranged = payload.pageData?.arrangedSessions?.length
+    ? payload.pageData.arrangedSessions
+    : payload.arrangedSessions || [];
+  const sessions = arranged.length
+    ? arranged.flatMap((group) => group.sessions || [])
+    : payload.pageData?.sessions || [];
+  const session = sessions.find((candidate) => String(candidate.sid || "") === sessionId);
+  if (!session) {
+    throw new BmsUpstreamError("District no longer listed the exact Sai Chitra session", {
+      code: "session_not_listed",
+      stage: "district_session_availability"
+    });
+  }
+  const expected = new Map(venue.layoutCategories.map((item) => [normalizedName(item.name), item]));
+  const advertisedPrices = new Map(jsonValue(show.advertised_categories_json, show.categories || [])
+    .map((item) => [normalizedName(item.name), Number(item.listPricePaise || 0)]));
+  const areas = session.areas || [];
+  if (areas.length !== expected.size) {
+    throw new Error(`Rejected ${venue.shortName} layout: expected ${expected.size} categories, received ${areas.length}`);
+  }
+  const categories = areas.map((area) => {
+    const name = normalizedName(area.label);
+    const layout = expected.get(name);
+    if (!layout) throw new Error(`Rejected ${venue.shortName} layout: unknown category ${area.label || "missing"}`);
+    const capacity = Number(area.sTotal ?? area.seatsTotal);
+    const available = Number(area.sAvail ?? area.seatsAvail);
+    if (!Number.isSafeInteger(capacity) || capacity !== Number(layout.capacity) ||
+        !Number.isSafeInteger(available) || available < 0 || available > capacity) {
+      throw new Error(`Rejected ${venue.shortName} ${layout.name}: invalid live availability`);
+    }
+    const livePricePaise = Math.round(Number(area.price || 0) * 100);
+    const advertisedPricePaise = advertisedPrices.get(name);
+    if (!Number.isSafeInteger(livePricePaise) || livePricePaise <= 0 ||
+        !Number.isSafeInteger(advertisedPricePaise) || livePricePaise !== advertisedPricePaise) {
+      throw new Error(`Rejected ${venue.shortName} ${layout.name}: live price did not match discovery`);
+    }
+    return {
+      name: layout.name,
+      listPricePaise: livePricePaise,
+      capacity,
+      available,
+      sold: capacity - available,
+      unknown: 0
+    };
+  });
+  return { ...calculateCollection(categories), captureEvidence: "provider_session_availability" };
+}
+
 function isExplicitSoldOutMessage(message) {
   const normalized = String(message || "").trim().toLowerCase().replace(/\s+/g, " ");
   return /\b(?:seats?|show)\s+(?:are|is)\s+sold\s*out\b/.test(normalized)
@@ -549,23 +603,38 @@ async function fetchBmsTestingCaptureBrowser(env, show, options = {}) {
   }, options.browser);
 }
 
-export async function activateDistrictSessionControl(page, encodedSession, options = {}) {
+export async function activateDistrictSessionControl(page, show, options = {}) {
   const attempts = Number.isInteger(options.attempts) ? options.attempts : 48;
   const sleepImpl = options.sleepImpl || sleep;
+  const target = {
+    encodedSession: String(show.encodedSession || ""),
+    showTimeLabel: String(show.showTimeLabel || show.show_time_label || "")
+  };
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const selected = await page.evaluate((targetSession) => {
-      for (const button of document.querySelectorAll("button")) {
-        const anchor = button.querySelector('a[href*="/movies/seat-layout/"]');
-        if (!anchor) continue;
+    const selected = await page.evaluate((expected) => {
+      const normalizeTime = (value) => {
+        const match = String(value || "").toUpperCase().match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/);
+        return match ? `${String(Number(match[1])).padStart(2, "0")}:${match[2]} ${match[3]}` : "";
+      };
+      const exactAnchor = Array.from(document.querySelectorAll('a[href*="/movies/seat-layout/"]')).find((anchor) => {
         try {
           const candidate = new URL(anchor.href, location.origin);
-          if (candidate.searchParams.get("encsessionid") !== targetSession) continue;
-          button.click();
-          return true;
-        } catch { /* Ignore malformed provider links and keep looking. */ }
+          return candidate.searchParams.get("encsessionid") === expected.encodedSession;
+        } catch { return false; }
+      });
+      const exactControl = exactAnchor?.closest?.('[role="button"]');
+      if (exactControl) {
+        exactControl.click();
+        return true;
       }
-      return false;
-    }, encodedSession);
+      const expectedTime = normalizeTime(expected.showTimeLabel);
+      const controls = Array.from(document.querySelectorAll('[role="button"]')).filter((control) =>
+        normalizeTime(control.innerText || control.textContent) === expectedTime
+      );
+      if (controls.length !== 1) return false;
+      controls[0].click();
+      return true;
+    }, target);
     if (selected) return true;
     if (attempt + 1 < attempts) await sleepImpl(250);
   }
@@ -606,10 +675,27 @@ async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
     const response = await page.goto(theatreUrl.toString(), { waitUntil: "domcontentloaded", timeout: 20_000 });
     const html = await page.content();
     assertBrowserPage(html, response?.status(), "theatre schedule request", "District");
+    // District's server-rendered session data contains exact class capacity and
+    // live availability. A live browser comparison on 29 Nov verified these
+    // values against all 424 rendered seat labels class-by-class. Reading this
+    // data avoids losing the final capture when the UI removes its show button.
+    try {
+      return parseDistrictSessionCapture(html, show);
+    } catch (error) {
+      if (!(error instanceof BmsUpstreamError) || error.code !== "session_not_listed") {
+        throw new BmsUpstreamError(error.message || "District session availability validation failed", {
+          code: "seat_layout_validation_failed",
+          stage: "district_session_availability"
+        });
+      }
+    }
     // The schedule data is present in __NEXT_DATA__ at domcontentloaded, but
     // District hydrates the matching show control later. Wait for that exact
     // session instead of treating the first unhydrated frame as a failure.
-    const selected = await activateDistrictSessionControl(page, encodedSession);
+    const selected = await activateDistrictSessionControl(page, {
+      encodedSession,
+      showTimeLabel: show.show_time_label || show.showTimeLabel
+    });
     if (!selected) {
       throw new BmsUpstreamError("District theatre page did not expose the exact Sai Chitra show control", {
         code: "session_control_missing",
