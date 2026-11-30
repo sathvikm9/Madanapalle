@@ -340,6 +340,7 @@ test("District seat parser counts Sai Chitra unavailable seats and rejects parti
   assert.equal(result.capacity, 424);
   assert.equal(result.sold, 24);
   assert.equal(result.collectionPaise, 225_300);
+  assert.equal(result.captureEvidence, "rendered_seat_map");
   assert.throws(() => parseDistrictSeatCategories(labels.slice(0, -1), districtShow), /expected 107/);
 });
 

@@ -287,7 +287,7 @@ export function parseDistrictSeatCategories(labels, show) {
     }
     return { ...category, name: layout.name, capacity };
   });
-  return calculateCollection(categories);
+  return { ...calculateCollection(categories), captureEvidence: "rendered_seat_map" };
 }
 
 function isExplicitSoldOutMessage(message) {
@@ -1241,7 +1241,11 @@ async function runCaptures(env, nowDate, options) {
         const serviceCapturedAt = new Date(serviceCapture.capturedAt);
         const captured = Number.isFinite(serviceCapturedAt.getTime()) ? serviceCapturedAt.toISOString() : new Date().toISOString();
         const snapshotSource = String(job.provider || "bookmyshow") === "district"
-          ? (result.captureEvidence === "provider_sold_out" ? "district-server-testing-sold-out" : "district-server-testing")
+          ? (result.captureEvidence === "provider_sold_out"
+              ? "district-server-testing-sold-out"
+              : result.captureEvidence === "rendered_seat_map"
+                ? "district-server-testing-seat-map"
+                : "district-server-testing")
           : (result.captureEvidence === "provider_sold_out" ? "bookmyshow-server-testing-sold-out" : "bookmyshow-server-testing");
         const snapshot = await env.DB.prepare(`INSERT INTO bms_testing_snapshots
           (testing_show_id, phase, captured_at, source, capacity, available, sold, unknown, collection_paise,
