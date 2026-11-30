@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { FIRST_LIVE_DATE } from "./dateRange.js";
+import { FIRST_LIVE_DATE, shiftDashboardDate } from "./dateRange.js";
 
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const number = new Intl.NumberFormat("en-IN");
 const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+const captureTime = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const TESTING_VENUES = Object.freeze([
   { code: "ALL", name: "All theatres" },
   { code: "RTDM", name: "Ravi" },
@@ -48,7 +49,7 @@ const DEMO = {
 function Job({ label, job, snapshot }) {
   const status = snapshot ? "captured" : job?.status || "not_scheduled";
   const detail = snapshot?.capturedAt
-    ? time.format(new Date(snapshot.capturedAt))
+    ? captureTime.format(new Date(snapshot.capturedAt))
     : job?.lastError || (job?.dueAt ? `Due ${time.format(new Date(job.dueAt))}` : "Waiting for schedule");
   return <div className={`bms-job bms-job--${status}`}><i aria-hidden="true" /><span>{label}</span><strong>{status.replaceAll("_", " ")}</strong><small>{detail}</small></div>;
 }
@@ -84,8 +85,8 @@ function ShowCard({ show }) {
         </span>
       </header>
       <div className="bms-test-show__comparison">
-        <div className="bms-test-value"><span>Server unavailable</span><strong>{snapshot ? number.format(snapshot.sold) : "—"}</strong><b>{snapshot ? `${money.format(snapshot.collectionPaise / 100)} estimated` : "Awaiting cutoff"}</b><small>{snapshot ? `${snapshot.occupancyPercent || Math.round((snapshot.sold / snapshot.capacity) * 10_000) / 100}% of ${number.format(snapshot.capacity)} seats` : "No server capture yet"}</small></div>
-        <div className="bms-test-value"><span>Extension collector</span><strong>{show.collector ? number.format(show.collector.sold) : "—"}</strong><b>{show.collector ? money.format(show.collector.collectionPaise / 100) : "No comparison yet"}</b><small>{show.collector ? `Captured ${time.format(new Date(show.collector.capturedAt))}` : "Production data stays separate"}</small></div>
+        <div className="bms-test-value"><span>Server Collector</span><strong>{snapshot ? number.format(snapshot.sold) : "—"}</strong><b>{snapshot ? money.format(snapshot.collectionPaise / 100) : "Awaiting cutoff"}</b><small>{snapshot ? `${snapshot.occupancyPercent || Math.round((snapshot.sold / snapshot.capacity) * 10_000) / 100}% of ${number.format(snapshot.capacity)} seats` : "No server capture yet"}</small></div>
+        <div className="bms-test-value"><span>Extension collector</span><strong>{show.collector ? number.format(show.collector.sold) : "—"}</strong><b>{show.collector ? money.format(show.collector.collectionPaise / 100) : "No comparison yet"}</b><small>{show.collector ? `Captured ${captureTime.format(new Date(show.collector.capturedAt))}` : "Production data stays separate"}</small></div>
       </div>
       <footer className="bms-test-show__footer">
         <Job label="Final cutoff read" job={show.jobs.final} snapshot={show.final} />
@@ -126,13 +127,19 @@ export default function BmsTestingView({ apiBase, demo, maxDate }) {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const timer = window.setInterval(() => void load(), 60_000); return () => window.clearInterval(timer); }, [load]);
 
+  const moveDate = (dayOffset) => setDate((currentDate) => shiftDashboardDate(currentDate, dayOffset, maxDate));
+
   return (
     <section className="bms-testing" aria-label="Automatic server collection testing">
       <div className="bms-testing__filters">
         <label><span>Theatre</span><select value={venueCode} onChange={(event) => setVenueCode(event.target.value)} aria-label="Testing theatre">{TESTING_VENUES.map((venue) => <option key={venue.code} value={venue.code}>{venue.name}</option>)}</select></label>
         <label><span>Show date</span><input type="date" min={FIRST_LIVE_DATE} max={maxDate} value={date} onChange={(event) => setDate(event.target.value)} /></label>
         <button type="button" onClick={load} disabled={loading}><span aria-hidden="true">↻</span>{loading ? "Refreshing…" : "Refresh results"}</button>
-        <div className="bms-testing__rules"><span>6 theatres</span><span>BMS + District</span><span>Separate testing tables</span><span>Final cutoff −1 min</span></div>
+        <nav className="bms-testing__date-navigation" aria-label="Navigate testing show dates">
+          <button type="button" onClick={() => moveDate(-1)} disabled={date <= FIRST_LIVE_DATE} aria-label="Previous testing show date"><span aria-hidden="true">←</span> Previous</button>
+          <button type="button" onClick={() => setDate(maxDate)} disabled={date === maxDate}>Today</button>
+          <button type="button" onClick={() => moveDate(1)} disabled={date >= maxDate} aria-label="Next testing show date">Next <span aria-hidden="true">→</span></button>
+        </nav>
       </div>
       {error && <div className="bms-testing__message bms-testing__message--error" role="alert"><strong>Testing data could not load</strong><span>{error}</span></div>}
       {data && !data.enabled && <div className="bms-testing__empty"><strong>Server testing is not connected yet.</strong><span>Browser Rendering and the private layout key must be configured before jobs can run. Missing data will never be shown as zero.</span></div>}

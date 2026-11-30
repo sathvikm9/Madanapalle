@@ -2035,8 +2035,11 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
 .bms-testing__filters button { align-self: end; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 158px; border-color: var(--ink); color: #fff; background: var(--ink); box-shadow: 0 8px 18px rgba(18, 31, 27, .12); cursor: pointer; }
 .bms-testing__filters button span { font-size: 17px; line-height: 1; }
 .bms-testing__filters button:disabled { opacity: .55; cursor: wait; }
-.bms-testing__rules { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px; padding-top: 2px; }
-.bms-testing__rules span { display: inline-flex; align-items: center; min-height: 25px; padding: 0 10px; border: 1px solid #e6e2da; border-radius: 999px; color: var(--muted); background: #faf9f6; font-size: 8px; font-weight: 750; letter-spacing: .025em; }
+.bms-testing__date-navigation { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; width: min(100%, 420px); justify-self: center; }
+.bms-testing__filters .bms-testing__date-navigation button { min-width: 0; min-height: 38px; height: 38px; padding: 0 12px; border-color: var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); box-shadow: none; font-size: 11px; font-weight: 700; }
+.bms-testing__filters .bms-testing__date-navigation button:hover:not(:disabled) { border-color: #bcb6aa; background: #ebe7dd; }
+.bms-testing__filters .bms-testing__date-navigation button:disabled { opacity: .4; cursor: not-allowed; }
+.bms-testing__filters .bms-testing__date-navigation button span { font-size: inherit; }
 .bms-testing__empty, .bms-testing__message { display: grid; gap: 6px; padding: 27px; color: var(--muted); }
 .bms-testing__empty strong, .bms-testing__message strong { color: var(--ink); }
 .bms-testing__message--error { color: #8c332c; background: #fff2f0; }
@@ -2126,7 +2129,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
   .bms-testing { gap: 12px; }
   .bms-testing__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 13px; border-radius: 18px; }
   .bms-testing__filters button { grid-column: 1 / -1; }
-  .bms-testing__rules { display: none; }
+  .bms-testing__date-navigation { width: 100%; gap: 6px; }
+  .bms-testing__filters .bms-testing__date-navigation button { grid-column: auto; min-height: 36px; height: 36px; padding-inline: 8px; border-radius: 9px; font-size: 10px; }
   .bms-testing__results { border-radius: 18px; }
   .bms-testing__results-head { padding: 19px 15px 15px; }
   .bms-testing__results h2 { font-size: 21px; }
