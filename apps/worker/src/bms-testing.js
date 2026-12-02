@@ -19,6 +19,8 @@ const CAPTURE_SPACING_MS = 1_000;
 const CAPTURE_CLAIM_SECOND = 45;
 const CAPTURE_RETRY_MS = 5_000;
 const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
+const MINI_CAPTURE_BEFORE_CUTOFF_MS = 20_000;
+const MINI_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 5_000;
 const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 30_000;
 const DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 10_000;
 export const BMS_TESTING_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
@@ -65,12 +67,16 @@ export function bmsCaptureWaitMs(dueAt, now = new Date()) {
 export function serverCaptureWindow(venueCode, cutoffAt) {
   const cutoff = new Date(cutoffAt);
   if (!Number.isFinite(cutoff.getTime())) throw new TypeError("Invalid provider cutoff time");
-  const district = String(venueCode || "").toUpperCase() === "SCM";
+  const code = String(venueCode || "").toUpperCase();
+  const district = code === "SCM";
+  const mini = code === "MSDR";
   return {
-    dueAt: addMs(cutoff, district ? -DISTRICT_CAPTURE_BEFORE_CUTOFF_MS : 0),
+    dueAt: addMs(cutoff, district
+      ? -DISTRICT_CAPTURE_BEFORE_CUTOFF_MS
+      : mini ? -MINI_CAPTURE_BEFORE_CUTOFF_MS : 0),
     deadlineAt: addMs(cutoff, district
       ? -DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS
-      : BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS)
+      : mini ? -MINI_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS : BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS)
   };
 }
 
@@ -1340,7 +1346,7 @@ async function runCaptures(env, nowDate, options) {
         });
         output.push({ showId: job.id, phase: job.job_phase, status: retry ? "retrying" : "failed" });
         if (error.status === 429) break;
-        if (retry && job.venue_code === "SCM") await sleep(wait);
+        if (retry && (job.venue_code === "SCM" || job.venue_code === "MSDR")) await sleep(wait);
       }
     }
   } finally {

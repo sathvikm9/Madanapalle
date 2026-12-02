@@ -96,10 +96,14 @@ test("minute cron reserves second-level provider windows and waits for the exact
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:44:02.000Z"), 0);
 });
 
-test("provider capture windows use BMS twentieth minute and finish District before minute fifteen", () => {
+test("provider capture windows use BMS cutoff while protecting Mini and District from early closure", () => {
   assert.deepEqual(serverCaptureWindow("RTDM", "2026-11-27T05:50:00.000Z"), {
     dueAt: "2026-11-27T05:50:00.000Z",
     deadlineAt: "2026-11-27T05:50:45.000Z"
+  });
+  assert.deepEqual(serverCaptureWindow("MSDR", "2026-11-27T06:00:00.000Z"), {
+    dueAt: "2026-11-27T05:59:40.000Z",
+    deadlineAt: "2026-11-27T05:59:55.000Z"
   });
   assert.deepEqual(serverCaptureWindow("SCM", "2026-11-27T05:45:00.000Z"), {
     dueAt: "2026-11-27T05:44:30.000Z",
@@ -163,6 +167,26 @@ test("Mini Siddartha excludes the blocked Silver section until BMS opens it", ()
   const expanded = parseBmsSeatCategories(miniLayout.replace("B234+x", "B134+x"), miniShow);
   assert.equal(expanded.capacity, 287);
   assert.equal(expanded.sold, 61);
+});
+
+test("Mini Siddartha stores a complete all-available layout as zero unavailable seats", () => {
+  const miniLayout = `GOLD CLASS:A:GO:1|SILVER CLASS:B:SI:2||1:A:${
+    seatTokens("A", 1, 238).join(":")
+  }|2:B:${[
+    ...seatTokens("B", 1, 33),
+    ...seatTokens("B", 3, 16, 34)
+  ].join(":")}|`;
+  const result = parseBmsSeatCategories(miniLayout, {
+    venue_code: "MSDR",
+    advertised_categories_json: JSON.stringify([
+      { name: "GOLD CLASS", listPricePaise: 10_500 },
+      { name: "SILVER CLASS", listPricePaise: 8_400 }
+    ])
+  });
+  assert.equal(result.capacity, 271);
+  assert.equal(result.available, 271);
+  assert.equal(result.sold, 0);
+  assert.equal(result.collectionPaise, 0);
 });
 
 test("Mini Siddartha excludes all 16 state-3 Silver positions even when interspersed", () => {
