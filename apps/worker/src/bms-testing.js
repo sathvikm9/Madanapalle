@@ -12,11 +12,15 @@ const DISTRICT_BASE = "https://www.district.in";
 export const BMS_DISCOVERY_INTERVAL_MS = 6 * 60 * 60_000;
 export const BMS_DISCOVERY_PREFLIGHT_MS = 30 * 60_000;
 const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
-const RETRY_MS = 60_000;
 const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
 const CAPTURE_LEASE_MS = 180_000;
 const CAPTURE_SPACING_MS = 1_000;
+const CAPTURE_CLAIM_SECOND = 45;
+const CAPTURE_RETRY_MS = 5_000;
+const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
+const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 30_000;
+const DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 10_000;
 export const BMS_TESTING_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
 const VENUE_SET = new Set(BMS_TESTING_VENUE_CODES);
 
@@ -47,6 +51,7 @@ export function bmsCaptureClaimThrough(now = new Date()) {
   if (value.getUTCSeconds() || value.getUTCMilliseconds()) {
     value.setUTCMinutes(value.getUTCMinutes() + 1, 0, 0);
   }
+  value.setUTCSeconds(CAPTURE_CLAIM_SECOND, 0);
   return value.toISOString();
 }
 
@@ -55,6 +60,18 @@ export function bmsCaptureWaitMs(dueAt, now = new Date()) {
   const current = new Date(now).getTime();
   if (!Number.isFinite(due) || !Number.isFinite(current)) throw new TypeError("Invalid capture time");
   return Math.max(0, due - current);
+}
+
+export function serverCaptureWindow(venueCode, cutoffAt) {
+  const cutoff = new Date(cutoffAt);
+  if (!Number.isFinite(cutoff.getTime())) throw new TypeError("Invalid provider cutoff time");
+  const district = String(venueCode || "").toUpperCase() === "SCM";
+  return {
+    dueAt: addMs(cutoff, district ? -DISTRICT_CAPTURE_BEFORE_CUTOFF_MS : 0),
+    deadlineAt: addMs(cutoff, district
+      ? -DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS
+      : BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS)
+  };
 }
 
 function indiaDate(now = new Date()) {
@@ -714,12 +731,13 @@ export function parseBmsTheatreSchedule(html, venue, showDate, now = new Date())
     if (!eventCode || !sessionId) continue;
     const startAt = codeToDate(show.ShowDateTime).toISOString();
     const cutoffAt = codeToDate(show.CutOffDateTime).toISOString();
+    const captureWindow = serverCaptureWindow(venue.venueCode, cutoffAt);
     result.push({
       naturalKey: [venue.venueCode, code, show.ShowTimeCode, sessionId, eventCode].join(":"),
       venueCode: venue.venueCode, venueName: venue.name, showDate, showDateCode: code,
       showTimeCode: String(show.ShowTimeCode || ""), showTimeLabel: String(show.ShowTime || ""),
       startAt, cutoffAt, captureAt: addMs(startAt, venue.captureStartAfterShowMinutes * 60_000),
-      finalCaptureAt: addMs(cutoffAt, -60_000), sessionId, eventCode,
+      finalCaptureAt: captureWindow.dueAt, sessionId, eventCode,
       movieTitle: String(event.EventTitle || child.EventName || "Untitled movie"),
       movieVariant: String(child.EventName || event.EventTitle || ""),
       language: String(child.EventLanguage || child.EventLang || ""), format: String(child.EventDimension || ""),
@@ -853,7 +871,7 @@ export function parseDistrictTheatreSchedule(html, venue, showDate, now = new Da
         });
       }
       const showTimeCode = districtShowTimeCode(session, startAt);
-      const finalCaptureAt = addMs(cutoffAt.toISOString(), -60_000);
+      const finalCaptureAt = serverCaptureWindow(venue.venueCode, cutoffAt).dueAt;
       const categories = (session.areas || []).map((area) => ({
         name: String(area.label || "Category"),
         priceCode: String(area.code || ""),
@@ -940,7 +958,7 @@ export function normalizeServiceShows(payload, venue, showDate, now) {
     if (cutoffAt <= startAt || !categories.length || categories.some((category) => !Number.isSafeInteger(category.listPricePaise) || category.listPricePaise <= 0)) {
       throw new BmsUpstreamError("Capture service returned unsafe show metadata", { code: "service_schema_changed" });
     }
-    const finalCaptureAt = addMs(cutoffAt.toISOString(), -60_000);
+    const finalCaptureAt = serverCaptureWindow(venue.venueCode, cutoffAt).dueAt;
     return {
       naturalKey: [venue.venueCode, dateCode(showDate), showTimeCode, sessionId, eventCode].join(":"),
       venueCode: venue.venueCode,
@@ -1100,16 +1118,17 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       JSON.stringify(show.categories), show.provider || "bookmyshow", show.providerUrl || null,
       show.discoveredAt, now, now, now
     )));
-  const rows = await db.prepare("SELECT id, capture_at, final_capture_at, cutoff_at FROM bms_testing_shows WHERE venue_code=? AND show_date=? AND is_current=1")
+  const rows = await db.prepare("SELECT id, venue_code, capture_at, final_capture_at, cutoff_at FROM bms_testing_shows WHERE venue_code=? AND show_date=? AND is_current=1")
     .bind(venue.venueCode, showDate).all();
   const jobs = [];
   for (const show of rows.results || []) {
+    const captureWindow = serverCaptureWindow(show.venue_code, show.cutoff_at);
     jobs.push(db.prepare(`INSERT INTO bms_testing_capture_jobs
       (testing_show_id, phase, due_at, deadline_at, next_attempt_at, created_at, updated_at)
       VALUES (?, 'final', ?, ?, ?, ?, ?) ON CONFLICT(testing_show_id, phase) DO UPDATE SET
       due_at=excluded.due_at, deadline_at=excluded.deadline_at,
       next_attempt_at=CASE WHEN status='pending' THEN excluded.next_attempt_at ELSE next_attempt_at END,
-      updated_at=excluded.updated_at`).bind(show.id, show.final_capture_at, show.cutoff_at, show.final_capture_at, now, now));
+      updated_at=excluded.updated_at`).bind(show.id, show.final_capture_at, captureWindow.deadlineAt, show.final_capture_at, now, now));
   }
   await db.prepare(`UPDATE bms_testing_capture_jobs SET status='failed', last_error='Server testing captures final state only', updated_at=?
     WHERE phase='initial' AND status IN ('pending', 'running') AND testing_show_id IN
@@ -1206,7 +1225,7 @@ async function claimCapture(db, now, claimThrough = now) {
     jobs.attempts AS job_attempts, jobs.due_at AS job_due_at, jobs.deadline_at AS job_deadline_at FROM bms_testing_capture_jobs jobs
     JOIN bms_testing_shows shows ON shows.id=jobs.testing_show_id
     WHERE jobs.status='pending' AND jobs.next_attempt_at<=? AND jobs.deadline_at>=? AND shows.is_current=1
-    ORDER BY CASE jobs.phase WHEN 'final' THEN 0 ELSE 1 END, jobs.due_at,
+    ORDER BY jobs.attempts, CASE jobs.phase WHEN 'final' THEN 0 ELSE 1 END, jobs.due_at,
       CASE shows.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END
     LIMIT 1`).bind(claimThrough, now).first();
   if (!job) return null;
@@ -1279,7 +1298,7 @@ async function runCaptures(env, nowDate, options) {
         output.push({ showId: job.id, phase: job.job_phase, status: "succeeded" });
       } catch (error) {
         const finished = new Date().toISOString();
-        const wait = error.status === 429 ? Math.max(error.retryAfterMs || 0, RATE_LIMIT_RETRY_MS) : RETRY_MS;
+        const wait = error.status === 429 ? Math.max(error.retryAfterMs || 0, RATE_LIMIT_RETRY_MS) : CAPTURE_RETRY_MS;
         const next = addMs(finished, wait);
         const retry = attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
         await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status=?, lease_expires_at=NULL, next_attempt_at=?, last_error=?, updated_at=? WHERE id=?")
@@ -1303,6 +1322,7 @@ async function runCaptures(env, nowDate, options) {
         });
         output.push({ showId: job.id, phase: job.job_phase, status: retry ? "retrying" : "failed" });
         if (error.status === 429) break;
+        if (retry && job.venue_code === "SCM") await sleep(wait);
       }
     }
   } finally {

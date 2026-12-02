@@ -18,6 +18,7 @@ import {
   parseBmsTheatreSchedule,
   parseDistrictSeatCategories,
   parseDistrictTheatreSchedule,
+  serverCaptureWindow,
   validateServiceCapture
 } from "../src/bms-testing.js";
 import { venueForCode } from "../src/venues.js";
@@ -88,11 +89,22 @@ test("server discovery refreshes before a pending show without excessive polling
   );
 });
 
-test("minute cron reserves the next cutoff and waits for its exact due time", () => {
-  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:43:56.800Z"), "2026-11-27T08:44:00.000Z");
-  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:44:00.000Z"), "2026-11-27T08:44:00.000Z");
+test("minute cron reserves second-level provider windows and waits for the exact due time", () => {
+  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:43:56.800Z"), "2026-11-27T08:44:45.000Z");
+  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:44:00.000Z"), "2026-11-27T08:44:45.000Z");
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:43:56.800Z"), 3_200);
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:44:02.000Z"), 0);
+});
+
+test("provider capture windows use BMS twentieth minute and finish District before minute fifteen", () => {
+  assert.deepEqual(serverCaptureWindow("RTDM", "2026-11-27T05:50:00.000Z"), {
+    dueAt: "2026-11-27T05:50:00.000Z",
+    deadlineAt: "2026-11-27T05:50:45.000Z"
+  });
+  assert.deepEqual(serverCaptureWindow("SCM", "2026-11-27T05:45:00.000Z"), {
+    dueAt: "2026-11-27T05:44:30.000Z",
+    deadlineAt: "2026-11-27T05:44:50.000Z"
+  });
 });
 
 test("completed historical dates do not expose stale discovery failures", () => {
@@ -281,7 +293,7 @@ test("theatre page discovery produces server capture timings", () => {
   const shows = parseBmsTheatreSchedule(html, venueForCode("RTDM"), "2026-11-16", new Date("2026-11-15T23:00:00.000Z"));
   assert.equal(shows.length, 1);
   assert.equal(shows[0].captureAt, "2026-11-16T05:45:00.000Z");
-  assert.equal(shows[0].finalCaptureAt, "2026-11-16T05:44:00.000Z");
+  assert.equal(shows[0].finalCaptureAt, "2026-11-16T05:45:00.000Z");
   assert.equal(shows[0].categories[0].listPricePaise, 10_500);
 });
 
@@ -315,7 +327,7 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
   assert.equal(shows[0].sessionId, "35453__1795843800__753__2326006");
   assert.equal(shows[0].startAt, "2026-11-28T05:30:00.000Z");
   assert.equal(shows[0].cutoffAt, "2026-11-28T05:45:00.000Z");
-  assert.equal(shows[0].finalCaptureAt, "2026-11-28T05:44:00.000Z");
+  assert.equal(shows[0].finalCaptureAt, "2026-11-28T05:44:30.000Z");
   assert.match(shows[0].providerUrl, /^https:\/\/www\.district\.in\/movies\/seat-layout\/wtxilzqzsr\?/);
   assert.match(shows[0].providerUrl, /encsessionid=4903-35453__1795843800__753__2326006-obavdf-wtxilzqzsr/);
   assert.deepEqual(shows[0].categories.map((item) => item.listPricePaise), [10_500, 8_400]);
@@ -382,7 +394,7 @@ test("District capture fails closed when the exact show control never appears", 
   assert.equal(waits, 2);
 });
 
-test("capture-service discovery schedules only the nineteenth-minute Ravi read", () => {
+test("capture-service discovery schedules Ravi in the twentieth minute", () => {
   const shows = normalizeServiceShows({
     venueCode: "RTDM",
     showDate: "2026-11-27",
@@ -392,7 +404,7 @@ test("capture-service discovery schedules only the nineteenth-minute Ravi read",
       movieTitle: "Test Movie", categories: [{ name: "BALCONY", listPricePaise: 10_500 }]
     }]
   }, venueForCode("RTDM"), "2026-11-27", "2026-11-26T23:00:00.000Z");
-  assert.equal(shows[0].finalCaptureAt, "2026-11-27T05:49:00.000Z");
+  assert.equal(shows[0].finalCaptureAt, "2026-11-27T05:50:00.000Z");
   assert.equal(shows[0].captureAt, shows[0].finalCaptureAt);
 });
 
