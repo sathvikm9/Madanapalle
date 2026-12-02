@@ -1084,6 +1084,24 @@ async function ensureStates(db, showDate, now) {
   await db.batch(BMS_TESTING_VENUE_CODES.map((code) => db.prepare(
     "INSERT OR IGNORE INTO bms_testing_discovery_state (venue_code, show_date, next_attempt_at, updated_at) VALUES (?, ?, ?, ?)"
   ).bind(code, showDate, now, now)));
+  const pending = await db.prepare(`SELECT shows.id, shows.venue_code, shows.cutoff_at,
+    shows.final_capture_at, jobs.id AS job_id, jobs.due_at, jobs.deadline_at, jobs.next_attempt_at
+    FROM bms_testing_shows shows
+    JOIN bms_testing_capture_jobs jobs ON jobs.testing_show_id=shows.id AND jobs.phase='final'
+    WHERE shows.show_date=? AND shows.is_current=1 AND jobs.status='pending'`).bind(showDate).all();
+  const changes = [];
+  for (const show of pending.results || []) {
+    const captureWindow = serverCaptureWindow(show.venue_code, show.cutoff_at);
+    if (show.final_capture_at === captureWindow.dueAt && show.due_at === captureWindow.dueAt &&
+        show.deadline_at === captureWindow.deadlineAt && show.next_attempt_at === captureWindow.dueAt) continue;
+    changes.push(
+      db.prepare("UPDATE bms_testing_shows SET final_capture_at=?, updated_at=? WHERE id=?")
+        .bind(captureWindow.dueAt, now, show.id),
+      db.prepare("UPDATE bms_testing_capture_jobs SET due_at=?, deadline_at=?, next_attempt_at=?, updated_at=? WHERE id=? AND status='pending'")
+        .bind(captureWindow.dueAt, captureWindow.deadlineAt, captureWindow.dueAt, now, show.job_id)
+    );
+  }
+  if (changes.length) await db.batch(changes);
 }
 
 async function claimDiscovery(db, showDate, now) {
