@@ -648,7 +648,7 @@ export async function finalizeExpiredShows(db, now = new Date()) {
 }
 
 export function dashboardSnapshotFromRow(row, preferServer = false) {
-  const server = preferServer && Boolean(row.server_snapshot_id);
+  const server = preferServer;
   const prefix = server ? "server_" : "";
   const id = row[`${prefix}snapshot_id`];
   if (!id) return null;
@@ -701,7 +701,10 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
       server_snapshots.occupancy_percent AS server_occupancy_percent,
       server_snapshots.categories_json AS server_categories_json,
       server_snapshots.source AS server_source,
-      server_jobs.due_at AS server_due_at` : "";
+      server_jobs.due_at AS server_due_at,
+      server_jobs.status AS server_job_status,
+      server_jobs.attempts AS server_job_attempts,
+      server_jobs.last_error AS server_last_error` : "";
   const serverJoins = preferServer ? `
      LEFT JOIN bms_testing_shows server_shows ON server_shows.id=(
        SELECT candidate.id FROM bms_testing_shows candidate
@@ -785,7 +788,13 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
             AND production.is_current=1)
       ORDER BY server_shows.start_at, server_shows.venue_code`)
       .bind(...(allTheatres ? [date] : [venueCode, date])).all();
-    dashboardRows = dashboardRows.concat((serverOnly.results || []).map(dashboardServerShowRow));
+    // From the server cutover onward, production rows are retained only when
+    // they have an exact server job. Any schedule known only to the server is
+    // appended below. This prevents a stale Chrome row and its server
+    // replacement from appearing as two dashboard shows.
+    dashboardRows = dashboardRows
+      .filter((row) => row.server_due_at || row.server_snapshot_id)
+      .concat((serverOnly.results || []).map(dashboardServerShowRow));
   }
 
   const changesWhere = allTheatres ? "events.show_date=?" : "events.venue_code=? AND events.show_date=?";
@@ -829,9 +838,11 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
       finalCaptureDueAt,
       cutoffAt: row.cutoff_at,
       isCurrent: Boolean(row.is_current),
-      status: serverSelected ? "completed" : row.status,
-      captureAttempts: row.capture_attempts,
-      lastError: serverSelected ? null : row.last_error,
+      status: preferServer
+        ? (serverSelected ? "completed" : row.server_job_status === "failed" || new Date(row.cutoff_at) <= now ? "missed" : "scheduled")
+        : row.status,
+      captureAttempts: preferServer ? Number(row.server_job_attempts || 0) : row.capture_attempts,
+      lastError: serverSelected ? null : preferServer ? row.server_last_error : row.last_error,
       advertisedCategories: parseJson(row.advertised_categories_json, []),
       snapshot
     };

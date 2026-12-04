@@ -1,6 +1,7 @@
 import { canonicalMovieTitle, movieReleaseSchedule, movieTitleKey } from "@skct/core";
 import { parseJson, resolveInternalMovieCodes } from "./logic.js";
 import { publicVenues, venueForCode } from "./venues.js";
+import { EFFECTIVE_SHOWS_CTE } from "./source-policy.js";
 
 export const ANALYTICS_FIRST_DATE = "2026-08-21";
 
@@ -227,38 +228,13 @@ export function summarizeAnalyticsRows(rows, {
 
 export async function analyticsCatalog(db, now = new Date()) {
   const result = await db.prepare(
-    `SELECT
-       shows.venue_code,
-       shows.event_code,
-       shows.movie_title,
-       shows.movie_variant,
-       shows.show_date,
-       shows.start_at,
-       shows.status,
-       snapshots.id AS snapshot_id,
-       snapshots.sold,
-       snapshots.collection_paise
-     FROM shows
-     LEFT JOIN snapshots ON snapshots.id=(
-       SELECT latest.id FROM snapshots latest
-       JOIN shows latest_show ON latest_show.id=latest.show_id
-       WHERE latest.show_id=shows.id
-       ORDER BY
-         (CASE WHEN julianday(latest.captured_at) >= julianday(latest_show.cutoff_at, '-1 minute') THEN 2 ELSE 0 END) +
-         (CASE WHEN latest.source LIKE '%summary-estimate%' THEN 0 ELSE 1 END) DESC,
-         latest.captured_at DESC
-       LIMIT 1
-     )
-     WHERE is_current=1 AND show_date>=?
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT venue_code, event_code, movie_title, movie_variant, show_date,
+       start_at, status, snapshot_id, sold, collection_paise, categories_json, captured_at
+     FROM effective_shows
+     WHERE show_date>=?
      ORDER BY show_date ASC, start_at ASC`
   ).bind(ANALYTICS_FIRST_DATE).all();
-  const capacityResult = await db.prepare(
-    `SELECT shows.venue_code, snapshots.categories_json, snapshots.captured_at
-     FROM snapshots
-     JOIN shows ON shows.id=snapshots.show_id
-     WHERE shows.is_current=1
-     ORDER BY snapshots.captured_at DESC`
-  ).all();
   const releaseResult = await db.prepare(
     `SELECT movie_key, release_date
      FROM movie_releases
@@ -270,24 +246,24 @@ export async function analyticsCatalog(db, now = new Date()) {
     firstLiveDate: ANALYTICS_FIRST_DATE,
     generatedAt: now.toISOString(),
     venues: publicVenues(),
-    capacityProfiles: buildCapacityProfiles(capacityResult.results || []),
+    capacityProfiles: buildCapacityProfiles([...(result.results || [])].sort((left, right) =>
+      String(right.captured_at || "").localeCompare(String(left.captured_at || ""))
+    )),
     movies: buildAnalyticsCatalogMovies(result.results || [], releaseDates)
   };
 }
 
 export async function analyticsReportStatus(db, now = new Date()) {
   const row = await db.prepare(
-    `SELECT MAX(completed.show_date) AS latest_completed_date
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT MAX(completed.show_date) AS latest_completed_date
      FROM (
-       SELECT shows.show_date
-       FROM shows
-       WHERE shows.is_current=1 AND shows.show_date>=?
-       GROUP BY shows.show_date
+       SELECT show_date
+       FROM effective_shows
+       WHERE show_date>=?
+       GROUP BY show_date
        HAVING COUNT(*)>0
-         AND SUM(CASE WHEN shows.status='completed' AND EXISTS (
-           SELECT 1 FROM snapshots
-           WHERE snapshots.show_id=shows.id AND snapshots.is_final=1
-         ) THEN 1 ELSE 0 END)=COUNT(*)
+         AND SUM(CASE WHEN status='completed' AND snapshot_id IS NOT NULL THEN 1 ELSE 0 END)=COUNT(*)
      ) completed`
   ).bind(ANALYTICS_FIRST_DATE).first();
 
@@ -300,31 +276,12 @@ export async function analyticsReportStatus(db, now = new Date()) {
 
 export async function analyticsSummary(db, filters, now = new Date()) {
   const result = await db.prepare(
-    `SELECT
-       shows.venue_code,
-       shows.event_code,
-       shows.movie_title,
-       shows.movie_variant,
-       shows.show_date,
-       shows.start_at,
-       shows.status,
-       snapshots.id AS snapshot_id,
-       snapshots.capacity,
-       snapshots.sold,
-       snapshots.collection_paise
-     FROM shows
-     LEFT JOIN snapshots ON snapshots.id=(
-       SELECT latest.id FROM snapshots latest
-       JOIN shows latest_show ON latest_show.id=latest.show_id
-       WHERE latest.show_id=shows.id
-       ORDER BY
-         (CASE WHEN julianday(latest.captured_at) >= julianday(latest_show.cutoff_at, '-1 minute') THEN 2 ELSE 0 END) +
-         (CASE WHEN latest.source LIKE '%summary-estimate%' THEN 0 ELSE 1 END) DESC,
-         latest.captured_at DESC
-       LIMIT 1
-     )
-     WHERE shows.is_current=1 AND shows.show_date BETWEEN ? AND ?
-     ORDER BY shows.start_at ASC, shows.venue_code ASC`
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT venue_code, event_code, movie_title, movie_variant, show_date,
+       start_at, status, snapshot_id, capacity, sold, collection_paise
+     FROM effective_shows
+     WHERE show_date BETWEEN ? AND ?
+     ORDER BY start_at ASC, venue_code ASC`
   ).bind(filters.startDate, filters.endDate).all();
 
   return {

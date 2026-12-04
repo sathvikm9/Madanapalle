@@ -29,7 +29,7 @@ function fakeDb({ health = null, dailyCheck = null, summary = null, incomplete =
         },
         async all() {
           if (sql.includes("FROM collector_agents")) return { results: agents };
-          if (sql.includes("FROM shows") && sql.includes("snapshots.is_final=1")) {
+          if (sql.includes("FROM effective_shows") && sql.includes("snapshot_id IS NULL")) {
             return { results: incomplete };
           }
           return { results: [] };

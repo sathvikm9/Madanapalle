@@ -7,6 +7,7 @@ import {
 } from "@skct/core";
 import { RequestError } from "./logic.js";
 import { publicVenues, venueForCode } from "./venues.js";
+import { EFFECTIVE_SHOWS_CTE, usesServerCollection } from "./source-policy.js";
 
 const ALLOWED_TYPES = new Set(DEFAULT_NOTIFICATION_TYPES);
 const TERMINAL_SHOW_STATUSES = new Set(["completed", "missed"]);
@@ -232,18 +233,12 @@ export async function deletePushSubscription(db, body, now = new Date()) {
 
 async function notificationShows(db, showDate) {
   const result = await db.prepare(
-    `SELECT shows.id, shows.venue_code, shows.venue_name, shows.show_date,
-      shows.show_time_label, shows.start_at, shows.cutoff_at, shows.movie_title,
-      shows.status, shows.updated_at,
-      snapshots.sold, snapshots.collection_paise, snapshots.captured_at
-     FROM shows
-     LEFT JOIN snapshots ON snapshots.id=(
-       SELECT latest.id FROM snapshots latest
-       WHERE latest.show_id=shows.id AND latest.is_final=1
-       ORDER BY latest.captured_at DESC LIMIT 1
-     )
-     WHERE shows.show_date=? AND shows.is_current=1
-     ORDER BY shows.start_at ASC, shows.venue_code ASC`
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT id, venue_code, venue_name, show_date, show_time_label, start_at,
+       cutoff_at, movie_title, status, updated_at, sold, collection_paise, captured_at
+     FROM effective_shows
+     WHERE show_date=?
+     ORDER BY start_at ASC, venue_code ASC`
   ).bind(showDate).all();
   return (result.results || []).map((row) => ({
     id: String(row.id),
@@ -445,9 +440,18 @@ async function finalCaptureAlertIsProtected(db, event) {
   if (payload.alertPhase !== "final") return false;
   const showId = Number(payload.showId);
   if (!Number.isSafeInteger(showId) || showId <= 0) return false;
-  const protectedCapture = await db.prepare(
-    `SELECT id FROM snapshots WHERE show_id=? ORDER BY captured_at DESC LIMIT 1`
-  ).bind(showId).first();
+  const protectedCapture = usesServerCollection(event.show_date)
+    ? await db.prepare(`SELECT server_snapshots.id FROM shows
+        JOIN bms_testing_shows server_shows
+          ON server_shows.venue_code=shows.venue_code
+          AND server_shows.show_date=shows.show_date
+          AND server_shows.session_id=shows.session_id
+        JOIN bms_testing_snapshots server_snapshots
+          ON server_snapshots.testing_show_id=server_shows.id AND server_snapshots.phase='final'
+        WHERE shows.id=? ORDER BY server_snapshots.captured_at DESC LIMIT 1`).bind(showId).first()
+    : await db.prepare(
+      `SELECT id FROM snapshots WHERE show_id=? ORDER BY captured_at DESC LIMIT 1`
+    ).bind(showId).first();
   return Boolean(protectedCapture);
 }
 

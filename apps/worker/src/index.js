@@ -49,6 +49,7 @@ import {
   isBmsTestingVenue,
   runBmsTestingScheduler
 } from "./bms-testing.js";
+import { usesServerCollection } from "./source-policy.js";
 
 const DASHBOARD_CACHE_TTL_SECONDS = 45;
 
@@ -106,9 +107,7 @@ async function sha256(value) {
 }
 
 function dashboardServerFirst(env, date) {
-  const enabled = String(env.DAILY_DASHBOARD_SERVER_FIRST || "").toLowerCase() === "true";
-  const firstDate = String(env.DAILY_DASHBOARD_SERVER_FIRST_FROM || "9999-12-31");
-  return enabled && validDate(firstDate) && date >= firstDate;
+  return usesServerCollection(date);
 }
 
 function dashboardCacheRequest(date, venueCode, preferServer = false) {

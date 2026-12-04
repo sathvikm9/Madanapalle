@@ -156,8 +156,9 @@ test("merges AOT title aliases and preserves the original release day", () => {
 test("theatre report status advances only to a fully finalized date", async () => {
   const db = {
     prepare(sql) {
-      assert.match(sql, /snapshots\.is_final=1/);
-      assert.match(sql, /SUM\(CASE WHEN shows\.status='completed'/);
+      assert.match(sql, /effective_shows/);
+      assert.match(sql, /server_shows\.show_date>='2026-12-04'/);
+      assert.match(sql, /SUM\(CASE WHEN status='completed' AND snapshot_id IS NOT NULL/);
       return {
         bind(firstLiveDate) {
           assert.equal(firstLiveDate, "2026-08-21");

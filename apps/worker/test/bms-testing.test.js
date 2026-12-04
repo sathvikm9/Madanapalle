@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import fs from "node:fs";
 import test from "node:test";
 import {
   BMS_DISCOVERY_INTERVAL_MS,
@@ -132,6 +133,12 @@ test("one cron reservation contains adjacent Sai Chitra and Mini captures", () =
     reservedThrough,
     "after Sai Chitra finishes, Mini remains claimable without waiting for another cron"
   );
+});
+
+test("server final captures enqueue the production notification event", () => {
+  const source = fs.readFileSync(new URL("../src/bms-testing.js", import.meta.url), "utf8");
+  assert.match(source, /server-finalize:\$\{job\.show_id \|\| job\.id\}/);
+  assert.match(source, /await enqueueServerFinalizedEvent\(env\.DB, job, captured\)/);
 });
 
 test("completed historical dates do not expose stale discovery failures", () => {

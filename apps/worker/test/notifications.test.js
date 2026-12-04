@@ -119,6 +119,12 @@ test("notification dispatcher is event-driven and uses indexed pending work", ()
   assert.match(source, /if \(!events\.length\) return \{ processed: 0, queued: 0, available: true \}/);
 });
 
+test("grouped notifications use the shared Chrome-to-server source boundary", () => {
+  const source = fs.readFileSync(new URL("../src/notifications.js", import.meta.url), "utf8");
+  assert.match(source, /WITH \$\{EFFECTIVE_SHOWS_CTE\}/);
+  assert.match(source, /usesServerCollection\(event\.show_date\)/);
+});
+
 test("daily summary is scheduled one minute after the selected day completes", () => {
   const source = fs.readFileSync(new URL("../src/notifications.js", import.meta.url), "utf8");
   assert.match(source, /completedAt \+ DAILY_SUMMARY_GAP_MS/);

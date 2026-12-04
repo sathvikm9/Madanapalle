@@ -1,5 +1,6 @@
 import { venueForCode } from "./venues.js";
 import { collectorAgentsStatus } from "./collector-agents.js";
+import { EFFECTIVE_SHOWS_CTE } from "./source-policy.js";
 
 export const COLLECTOR_HEARTBEAT_INTERVAL_MINUTES = 5;
 export const COLLECTOR_STALE_AFTER_MINUTES = 20;
@@ -229,8 +230,9 @@ export async function runEndOfDayCompletenessCheck(db, now = new Date()) {
     };
   }
   const summary = await db.prepare(
-    `SELECT COUNT(*) AS total_shows, MAX(cutoff_at) AS latest_cutoff
-     FROM shows WHERE show_date=? AND is_current=1`
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT COUNT(*) AS total_shows, MAX(cutoff_at) AS latest_cutoff
+     FROM effective_shows WHERE show_date=?`
   ).bind(showDate).first();
   const totalShows = Number(summary?.total_shows || 0);
   const latestCutoff = new Date(summary?.latest_cutoff || "").getTime();
@@ -238,14 +240,11 @@ export async function runEndOfDayCompletenessCheck(db, now = new Date()) {
     return { due: false, checked: false, totalShows };
   }
   const result = await db.prepare(
-    `SELECT shows.id, shows.venue_code, shows.show_time_label, shows.movie_title, shows.status
-     FROM shows
-     WHERE shows.show_date=? AND shows.is_current=1 AND (
-       shows.status<>'completed' OR NOT EXISTS (
-         SELECT 1 FROM snapshots WHERE snapshots.show_id=shows.id AND snapshots.is_final=1
-       )
-     )
-     ORDER BY shows.start_at ASC, shows.venue_code ASC`
+    `WITH ${EFFECTIVE_SHOWS_CTE}
+     SELECT id, venue_code, show_time_label, movie_title, status
+     FROM effective_shows
+     WHERE show_date=? AND (status<>'completed' OR snapshot_id IS NULL)
+     ORDER BY start_at ASC, venue_code ASC`
   ).bind(showDate).all();
   const incomplete = (result.results || []).map(incompleteShow);
   const status = incomplete.length ? "attention" : "complete";

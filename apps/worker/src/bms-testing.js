@@ -1220,6 +1220,20 @@ async function discoverOne(env, showDate, now, options) {
   }
 }
 
+async function enqueueServerFinalizedEvent(db, job, timestamp) {
+  if (job.job_phase !== "final") return;
+  await db.prepare(`INSERT OR IGNORE INTO notification_events (
+    event_key, event_type, show_date, venue_code, payload_json, due_at, status, created_at
+  ) VALUES (?, 'show_finalized', ?, ?, ?, ?, 'pending', ?)`).bind(
+    `server-finalize:${job.show_id || job.id}`,
+    job.show_date,
+    job.venue_code,
+    JSON.stringify({ serverShowId: String(job.show_id || job.id), showDate: job.show_date }),
+    timestamp,
+    timestamp
+  ).run();
+}
+
 async function claimCapture(db, now, claimThrough = now) {
   // A terminated invocation must not strand a show in `running` forever.
   // Return an expired lease to pending first; the normal deadline check below
@@ -1253,6 +1267,7 @@ async function claimCapture(db, now, claimThrough = now) {
         nextAttemptAt: null
       }
     });
+    await enqueueServerFinalizedEvent(db, job, now);
   }
   const job = await db.prepare(`SELECT shows.*, jobs.id AS job_id, jobs.phase AS job_phase,
     jobs.attempts AS job_attempts, jobs.due_at AS job_due_at, jobs.deadline_at AS job_deadline_at FROM bms_testing_capture_jobs jobs
@@ -1312,6 +1327,7 @@ async function runCaptures(env, nowDate, options) {
             result.occupancyPercent, JSON.stringify(result.categories), captured).first();
         await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status='succeeded', lease_expires_at=NULL, snapshot_id=?, last_error=NULL, updated_at=? WHERE id=?")
           .bind(snapshot.id, captured, job.job_id).run();
+        await enqueueServerFinalizedEvent(env.DB, job, captured);
         await logRun(env.DB, {
           type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
           phase: job.job_phase, status: "succeeded", attempt, started, finished: captured,
@@ -1337,6 +1353,7 @@ async function runCaptures(env, nowDate, options) {
         const retry = attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
         await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status=?, lease_expires_at=NULL, next_attempt_at=?, last_error=?, updated_at=? WHERE id=?")
           .bind(retry ? "pending" : "failed", next, error.message, finished, job.job_id).run();
+        if (!retry) await enqueueServerFinalizedEvent(env.DB, job, finished);
         await logRun(env.DB, {
           type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
           phase: job.job_phase, status: retry ? "retrying" : "failed", attempt,

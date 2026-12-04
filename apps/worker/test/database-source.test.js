@@ -48,7 +48,7 @@ test("daily dashboard prefers a verified server final and accepts zero unavailab
   assert.equal(snapshot.isFinal, true);
 });
 
-test("daily dashboard falls back to collector data when no server final exists", () => {
+test("daily dashboard never substitutes collector data after the server cutover", () => {
   const snapshot = dashboardSnapshotFromRow({
     snapshot_id: 10,
     captured_at: "2026-12-04T05:49:10.000Z",
@@ -64,9 +64,7 @@ test("daily dashboard falls back to collector data when no server final exists",
     server_snapshot_id: null
   }, true);
 
-  assert.equal(snapshot.id, "10");
-  assert.equal(snapshot.dataOrigin, "collector");
-  assert.equal(snapshot.sold, 21);
+  assert.equal(snapshot, null);
 });
 
 test("daily dashboard promotes a show discovered only by the server", () => {
@@ -83,6 +81,11 @@ test("daily dashboard promotes a show discovered only by the server", () => {
   assert.equal(row.is_current, 1);
   assert.equal(row.status, "scheduled");
   assert.equal(row.capture_at, "2026-12-04T12:50:00.000Z");
+});
+
+test("server-first dashboard does not retain unmatched Chrome-only rows", () => {
+  const source = fs.readFileSync(databaseUrl, "utf8");
+  assert.match(source, /filter\(\(row\) => row\.server_due_at \|\| row\.server_snapshot_id\)/);
 });
 
 test("discovery pairs a delayed shifted show with its removed predecessor", () => {
