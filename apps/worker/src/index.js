@@ -22,7 +22,6 @@ import {
 import { dashboardVenueForCode, publicVenues } from "./venues.js";
 import {
   collectorHealthStatus,
-  evaluateCollectorHealth,
   recordCollectorHeartbeat,
   runEndOfDayCompletenessCheck
 } from "./collector-health.js";
@@ -483,9 +482,8 @@ export default {
     );
     context.waitUntil((async () => {
       await finalizeExpiredShows(env.DB);
-      await evaluateCollectorHealth(env.DB);
       await runEndOfDayCompletenessCheck(env.DB);
       await dispatchNotifications(env.DB, env);
-    })().catch((error) => console.error("Finalization/health/notification cron failed", error)));
+    })().catch((error) => console.error("Finalization/notification cron failed", error)));
   }
 };

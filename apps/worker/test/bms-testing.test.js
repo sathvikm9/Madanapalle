@@ -9,10 +9,12 @@ import {
   activateDistrictSessionControl,
   bmsCaptureClaimHorizon,
   bmsCaptureClaimThrough,
+  bmsCaptureReadyAt,
   bmsCaptureWaitMs,
   bmsDiscoveryIsActionable,
   bmsTestingEnabled,
   decryptBmsSeatLayout,
+  executeCaptureCluster,
   fetchBmsTestingCapture,
   normalizeServiceShows,
   nextBmsDiscoveryAt,
@@ -106,6 +108,32 @@ test("minute cron reserves second-level provider windows and waits for the exact
   );
 });
 
+test("a retry waits for its retry time without delaying the rest of the cutoff cluster", () => {
+  assert.equal(bmsCaptureReadyAt({
+    job_due_at: "2026-12-05T15:59:30.000Z",
+    job_next_attempt_at: "2026-12-05T15:59:38.000Z"
+  }), "2026-12-05T15:59:38.000Z");
+  assert.equal(bmsCaptureReadyAt({
+    job_due_at: "2026-12-05T15:59:40.000Z",
+    job_next_attempt_at: "2026-12-05T15:59:40.000Z"
+  }), "2026-12-05T15:59:40.000Z");
+});
+
+test("two or three theatres in one cutoff cluster start without waiting for each other", async () => {
+  let started = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const pending = executeCaptureCluster(["ASRM", "RTDM", "SUTD"], async (venue) => {
+    started += 1;
+    await gate;
+    return venue;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(started, 3);
+  release();
+  assert.deepEqual(await pending, ["ASRM", "RTDM", "SUTD"]);
+});
+
 test("provider capture windows use BMS cutoff while protecting Mini and District from early closure", () => {
   assert.deepEqual(serverCaptureWindow("RTDM", "2026-11-27T05:50:00.000Z"), {
     dueAt: "2026-11-27T05:50:00.000Z",
@@ -133,6 +161,15 @@ test("one cron reservation contains adjacent Sai Chitra and Mini captures", () =
     reservedThrough,
     "after Sai Chitra finishes, Mini remains claimable without waiting for another cron"
   );
+});
+
+test("the scheduler claims the whole cutoff cluster and captures it concurrently", () => {
+  const source = fs.readFileSync(new URL("../src/bms-testing.js", import.meta.url), "utf8");
+  assert.match(source, /async function claimCaptureBatch/);
+  assert.match(source, /LIMIT \?`\)\.bind\(claimThrough, now, limit\)\.all\(\)/);
+  assert.match(source, /executeCaptureCluster\(jobs/);
+  assert.match(source, /separate pages in one browser/);
+  assert.doesNotMatch(source, /CAPTURE_SPACING_MS/);
 });
 
 test("server final captures enqueue the production notification event", () => {

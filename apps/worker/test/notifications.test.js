@@ -230,14 +230,14 @@ test("a late protected capture suppresses a queued final-failure notification", 
   assert.match(batches[0][0].sql, /UPDATE notification_events SET status='processed'/);
 });
 
-test("collector and daily completeness alerts bypass entertainment filters", () => {
+test("daily completeness alerts bypass entertainment filters while collector health stays silent", () => {
   const source = fs.readFileSync(new URL("../src/notifications.js", import.meta.url), "utf8");
   const start = source.indexOf("function operationalAlertDeliveryStatements");
   const end = source.indexOf("export async function processNotificationEvents", start);
   const operational = source.slice(start, end);
-  assert.match(operational, /Collector offline - CHECK NOW/);
-  assert.match(operational, /Collector is back online/);
   assert.match(operational, /Daily capture check/);
+  assert.doesNotMatch(operational, /Collector offline/);
+  assert.doesNotMatch(operational, /Collector is back online/);
   assert.doesNotMatch(operational, /subscriptionPreferences/);
-  assert.match(source, /"collector_offline",[\s\S]*"daily_incomplete"/);
+  assert.doesNotMatch(source, /new Set\(\["collector_offline"/);
 });

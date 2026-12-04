@@ -125,9 +125,10 @@ test("schedule audit exposes both sides of a shifted showtime", () => {
   assert.match(source, /nextShowTime: event\.next_show_time/);
 });
 
-test("the Worker finalizes shows before dispatching grouped notifications", () => {
+test("the Worker finalizes shows and checks server completeness before notifications", () => {
   const source = fs.readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
-  assert.match(source, /await finalizeExpiredShows\(env\.DB\);[\s\S]*await evaluateCollectorHealth\(env\.DB\);[\s\S]*await runEndOfDayCompletenessCheck\(env\.DB\);[\s\S]*await dispatchNotifications\(env\.DB, env\);/);
+  assert.match(source, /await finalizeExpiredShows\(env\.DB\);[\s\S]*await runEndOfDayCompletenessCheck\(env\.DB\);[\s\S]*await dispatchNotifications\(env\.DB, env\);/);
+  assert.doesNotMatch(source, /evaluateCollectorHealth\(env\.DB\)/);
   assert.match(source, /\/api\/notifications\/subscriptions/);
   assert.match(source, /\/api\/notifications\/receipts/);
   assert.match(source, /\/api\/installations/);

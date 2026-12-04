@@ -15,7 +15,6 @@ const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
 const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
 const CAPTURE_LEASE_MS = 180_000;
-const CAPTURE_SPACING_MS = 1_000;
 const CAPTURE_CLAIM_SECOND = 45;
 const CAPTURE_RETRY_MS = 5_000;
 const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
@@ -62,6 +61,17 @@ export function bmsCaptureWaitMs(dueAt, now = new Date()) {
   const current = new Date(now).getTime();
   if (!Number.isFinite(due) || !Number.isFinite(current)) throw new TypeError("Invalid capture time");
   return Math.max(0, due - current);
+}
+
+export function bmsCaptureReadyAt(job) {
+  const due = new Date(job?.job_due_at || 0).getTime();
+  const retry = new Date(job?.job_next_attempt_at || 0).getTime();
+  if (!Number.isFinite(due)) throw new TypeError("Invalid capture due time");
+  return new Date(Math.max(due, Number.isFinite(retry) ? retry : due)).toISOString();
+}
+
+export function executeCaptureCluster(jobs, capture) {
+  return Promise.all(jobs.map((job) => capture(job)));
 }
 
 export function bmsCaptureClaimHorizon(reservedThrough, now = new Date()) {
@@ -1234,7 +1244,7 @@ async function enqueueServerFinalizedEvent(db, job, timestamp) {
   ).run();
 }
 
-async function claimCapture(db, now, claimThrough = now) {
+async function expireCaptureJobs(db, now) {
   // A terminated invocation must not strand a show in `running` forever.
   // Return an expired lease to pending first; the normal deadline check below
   // will either retry it safely or record that its capture window expired.
@@ -1269,112 +1279,131 @@ async function claimCapture(db, now, claimThrough = now) {
     });
     await enqueueServerFinalizedEvent(db, job, now);
   }
-  const job = await db.prepare(`SELECT shows.*, jobs.id AS job_id, jobs.phase AS job_phase,
-    jobs.attempts AS job_attempts, jobs.due_at AS job_due_at, jobs.deadline_at AS job_deadline_at FROM bms_testing_capture_jobs jobs
+}
+
+async function claimCaptureBatch(db, now, claimThrough = now, limit = MAX_CAPTURES_PER_RUN) {
+  await expireCaptureJobs(db, now);
+  const result = await db.prepare(`SELECT shows.*, jobs.id AS job_id, jobs.phase AS job_phase,
+    jobs.attempts AS job_attempts, jobs.due_at AS job_due_at, jobs.deadline_at AS job_deadline_at,
+    jobs.next_attempt_at AS job_next_attempt_at FROM bms_testing_capture_jobs jobs
     JOIN bms_testing_shows shows ON shows.id=jobs.testing_show_id
     WHERE jobs.status='pending' AND jobs.next_attempt_at<=? AND jobs.deadline_at>=? AND shows.is_current=1
     ORDER BY jobs.attempts, CASE jobs.phase WHEN 'final' THEN 0 ELSE 1 END, jobs.due_at,
       CASE shows.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END
-    LIMIT 1`).bind(claimThrough, now).first();
-  if (!job) return null;
-  const changed = await db.prepare("UPDATE bms_testing_capture_jobs SET status='running', lease_expires_at=?, attempts=attempts+1, updated_at=? WHERE id=? AND status='pending'")
-    .bind(addMs(now, CAPTURE_LEASE_MS), now, job.job_id).run();
-  return Number(changed.meta?.changes || 0) ? job : null;
+    LIMIT ?`).bind(claimThrough, now, limit).all();
+  const claimed = [];
+  for (const job of result.results || []) {
+    const changed = await db.prepare("UPDATE bms_testing_capture_jobs SET status='running', lease_expires_at=?, attempts=attempts+1, updated_at=? WHERE id=? AND status='pending'")
+      .bind(addMs(now, CAPTURE_LEASE_MS), now, job.job_id).run();
+    if (Number(changed.meta?.changes || 0)) claimed.push(job);
+  }
+  return claimed;
+}
+
+async function runCaptureJob(env, job, options, browser, reservedAt) {
+  const readyAt = bmsCaptureReadyAt(job);
+  const scheduledWaitMs = bmsCaptureWaitMs(readyAt, new Date());
+  if (scheduledWaitMs) await sleep(scheduledWaitMs);
+  const started = new Date().toISOString();
+  const attempt = Number(job.job_attempts || 0) + 1;
+  try {
+    if (new Date(started).getTime() > new Date(job.job_deadline_at).getTime()) {
+      throw new BmsUpstreamError("Capture window expired before the provider request started", {
+        code: "capture_window_expired",
+        stage: "scheduler_window"
+      });
+    }
+    const serviceCapture = await captureVenueFromService(env, job, { ...options, browser });
+    const result = serviceCapture.result;
+    const serviceCapturedAt = new Date(serviceCapture.capturedAt);
+    const captured = Number.isFinite(serviceCapturedAt.getTime()) ? serviceCapturedAt.toISOString() : new Date().toISOString();
+    const snapshotSource = String(job.provider || "bookmyshow") === "district"
+      ? (result.captureEvidence === "provider_sold_out"
+          ? "district-server-testing-sold-out"
+          : result.captureEvidence === "rendered_seat_map"
+            ? "district-server-testing-seat-map"
+            : "district-server-testing")
+      : (result.captureEvidence === "provider_sold_out" ? "bookmyshow-server-testing-sold-out" : "bookmyshow-server-testing");
+    const snapshot = await env.DB.prepare(`INSERT INTO bms_testing_snapshots
+      (testing_show_id, phase, captured_at, source, capacity, available, sold, unknown, collection_paise,
+       occupancy_percent, categories_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(testing_show_id, phase) DO UPDATE SET captured_at=excluded.captured_at,
+      source=excluded.source, capacity=excluded.capacity, available=excluded.available, sold=excluded.sold, unknown=excluded.unknown,
+      collection_paise=excluded.collection_paise, occupancy_percent=excluded.occupancy_percent,
+      categories_json=excluded.categories_json RETURNING id`).bind(job.id, job.job_phase, captured,
+        snapshotSource,
+        result.capacity, result.available, result.sold, result.unknown, result.collectionPaise,
+        result.occupancyPercent, JSON.stringify(result.categories), captured).first();
+    await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status='succeeded', lease_expires_at=NULL, snapshot_id=?, last_error=NULL, updated_at=? WHERE id=?")
+      .bind(snapshot.id, captured, job.job_id).run();
+    await enqueueServerFinalizedEvent(env.DB, job, captured);
+    await logRun(env.DB, {
+      type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
+      phase: job.job_phase, status: "succeeded", attempt, started, finished: captured,
+      details: {
+        stage: "completed",
+        evidence: result.captureEvidence || "seat_layout",
+        unavailable: result.sold,
+        capacity: result.capacity,
+        durationMs: elapsedMs(started, captured),
+        dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, started)),
+        reservedAt,
+        scheduledWaitMs,
+        dueAt: job.job_due_at,
+        deadlineAt: job.job_deadline_at,
+        transport: env.BROWSER ? "cloudflare_browser" : "direct_http"
+      }
+    });
+    return { showId: job.id, phase: job.job_phase, status: "succeeded" };
+  } catch (error) {
+    const finished = new Date().toISOString();
+    const wait = error.status === 429 ? Math.max(error.retryAfterMs || 0, RATE_LIMIT_RETRY_MS) : CAPTURE_RETRY_MS;
+    const next = addMs(finished, wait);
+    const retry = attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
+    await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status=?, lease_expires_at=NULL, next_attempt_at=?, last_error=?, updated_at=? WHERE id=?")
+      .bind(retry ? "pending" : "failed", next, error.message, finished, job.job_id).run();
+    if (!retry) await enqueueServerFinalizedEvent(env.DB, job, finished);
+    await logRun(env.DB, {
+      type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
+      phase: job.job_phase, status: retry ? "retrying" : "failed", attempt,
+      started, finished, httpStatus: error.status, errorCode: error.code, error: error.message,
+      details: {
+        stage: error.stage || "capture_request",
+        durationMs: elapsedMs(started, finished),
+        dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, started)),
+        reservedAt,
+        scheduledWaitMs,
+        dueAt: job.job_due_at,
+        deadlineAt: job.job_deadline_at,
+        retry,
+        nextAttemptAt: retry ? next : null,
+        transport: env.BROWSER ? "cloudflare_browser" : "direct_http"
+      }
+    });
+    return { showId: job.id, phase: job.job_phase, status: retry ? "retrying" : "failed" };
+  }
 }
 
 async function runCaptures(env, nowDate, options) {
   const output = [];
   let browser = null;
+  let attempts = 0;
   const reservedThrough = bmsCaptureClaimThrough(nowDate);
   try {
-    for (let index = 0; index < MAX_CAPTURES_PER_RUN; index += 1) {
-      const claimNow = (index ? new Date() : nowDate).toISOString();
-      // Keep the original minute reservation for the whole invocation. This
-      // lets one browser capture adjacent provider windows such as District at
-      // :30 followed by Mini at :40 instead of abandoning the second show.
+    while (attempts < MAX_CAPTURES_PER_RUN) {
+      const claimNow = (attempts ? new Date() : nowDate).toISOString();
+      // Reserve every show in the cutoff cluster before starting any provider
+      // page. They then run concurrently as separate pages in one browser
+      // session, so a slow District or BMS page cannot starve another theatre.
       const claimThrough = bmsCaptureClaimHorizon(reservedThrough, claimNow);
-      const job = await claimCapture(env.DB, claimNow, claimThrough);
-      if (!job) break;
-      const scheduledWaitMs = bmsCaptureWaitMs(job.job_due_at, new Date());
-      if (scheduledWaitMs) await sleep(scheduledWaitMs);
-      if (index) await sleep(Number.isFinite(options.captureSpacingMs) ? options.captureSpacingMs : CAPTURE_SPACING_MS);
-      const started = new Date().toISOString();
-      const attempt = Number(job.job_attempts || 0) + 1;
-      try {
-        if (!browser && internalCaptureService(env) && env.BROWSER) {
-          browser = await launchBmsBrowser(env);
-        }
-        const serviceCapture = await captureVenueFromService(env, job, { ...options, browser });
-        const result = serviceCapture.result;
-        const serviceCapturedAt = new Date(serviceCapture.capturedAt);
-        const captured = Number.isFinite(serviceCapturedAt.getTime()) ? serviceCapturedAt.toISOString() : new Date().toISOString();
-        const snapshotSource = String(job.provider || "bookmyshow") === "district"
-          ? (result.captureEvidence === "provider_sold_out"
-              ? "district-server-testing-sold-out"
-              : result.captureEvidence === "rendered_seat_map"
-                ? "district-server-testing-seat-map"
-                : "district-server-testing")
-          : (result.captureEvidence === "provider_sold_out" ? "bookmyshow-server-testing-sold-out" : "bookmyshow-server-testing");
-        const snapshot = await env.DB.prepare(`INSERT INTO bms_testing_snapshots
-          (testing_show_id, phase, captured_at, source, capacity, available, sold, unknown, collection_paise,
-           occupancy_percent, categories_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(testing_show_id, phase) DO UPDATE SET captured_at=excluded.captured_at,
-          source=excluded.source, capacity=excluded.capacity, available=excluded.available, sold=excluded.sold, unknown=excluded.unknown,
-          collection_paise=excluded.collection_paise, occupancy_percent=excluded.occupancy_percent,
-          categories_json=excluded.categories_json RETURNING id`).bind(job.id, job.job_phase, captured,
-            snapshotSource,
-            result.capacity, result.available, result.sold, result.unknown, result.collectionPaise,
-            result.occupancyPercent, JSON.stringify(result.categories), captured).first();
-        await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status='succeeded', lease_expires_at=NULL, snapshot_id=?, last_error=NULL, updated_at=? WHERE id=?")
-          .bind(snapshot.id, captured, job.job_id).run();
-        await enqueueServerFinalizedEvent(env.DB, job, captured);
-        await logRun(env.DB, {
-          type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
-          phase: job.job_phase, status: "succeeded", attempt, started, finished: captured,
-          details: {
-            stage: "completed",
-            evidence: result.captureEvidence || "seat_layout",
-            unavailable: result.sold,
-            capacity: result.capacity,
-            durationMs: elapsedMs(started, captured),
-            dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, started)),
-            reservedAt: claimNow,
-            scheduledWaitMs,
-            dueAt: job.job_due_at,
-            deadlineAt: job.job_deadline_at,
-            transport: env.BROWSER ? "cloudflare_browser" : "direct_http"
-          }
-        });
-        output.push({ showId: job.id, phase: job.job_phase, status: "succeeded" });
-      } catch (error) {
-        const finished = new Date().toISOString();
-        const wait = error.status === 429 ? Math.max(error.retryAfterMs || 0, RATE_LIMIT_RETRY_MS) : CAPTURE_RETRY_MS;
-        const next = addMs(finished, wait);
-        const retry = attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
-        await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status=?, lease_expires_at=NULL, next_attempt_at=?, last_error=?, updated_at=? WHERE id=?")
-          .bind(retry ? "pending" : "failed", next, error.message, finished, job.job_id).run();
-        if (!retry) await enqueueServerFinalizedEvent(env.DB, job, finished);
-        await logRun(env.DB, {
-          type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
-          phase: job.job_phase, status: retry ? "retrying" : "failed", attempt,
-          started, finished, httpStatus: error.status, errorCode: error.code, error: error.message,
-          details: {
-            stage: error.stage || "capture_request",
-            durationMs: elapsedMs(started, finished),
-            dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, started)),
-            reservedAt: claimNow,
-            scheduledWaitMs,
-            dueAt: job.job_due_at,
-            deadlineAt: job.job_deadline_at,
-            retry,
-            nextAttemptAt: retry ? next : null,
-            transport: env.BROWSER ? "cloudflare_browser" : "direct_http"
-          }
-        });
-        output.push({ showId: job.id, phase: job.job_phase, status: retry ? "retrying" : "failed" });
-        if (error.status === 429) break;
-        if (retry && (job.venue_code === "SCM" || job.venue_code === "MSDR")) await sleep(wait);
-      }
+      const jobs = await claimCaptureBatch(env.DB, claimNow, claimThrough, MAX_CAPTURES_PER_RUN - attempts);
+      if (!jobs.length) break;
+      if (!browser && internalCaptureService(env) && env.BROWSER) browser = await launchBmsBrowser(env);
+      const results = await executeCaptureCluster(jobs, (job) =>
+        runCaptureJob(env, job, options, browser, claimNow)
+      );
+      output.push(...results);
+      attempts += jobs.length;
     }
   } finally {
     if (browser) await browser.close();

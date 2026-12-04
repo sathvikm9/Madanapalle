@@ -457,28 +457,14 @@ async function finalCaptureAlertIsProtected(db, event) {
 
 function operationalAlertDeliveryStatements(db, env, subscriptions, event, now) {
   const payload = parseJson(event.payload_json, {});
-  let title;
-  let body;
-  let url = "./";
-  if (event.event_type === "collector_offline") {
-    title = "Collector offline - CHECK NOW";
-    body = `The Chrome capture agent has not checked in for ${payload.staleAfterMinutes || 20} minutes. Open the collector laptop.`;
-    url = "?collector=offline";
-  } else if (event.event_type === "collector_recovered") {
-    title = "Collector is back online";
-    body = "Automatic discovery and capture have resumed.";
-    url = "?collector=online";
-  } else if (event.event_type === "daily_incomplete") {
-    const incomplete = Array.isArray(payload.incomplete) ? payload.incomplete : [];
-    title = `Daily capture check - ${incomplete.length} ${incomplete.length === 1 ? "show" : "shows"} need attention`;
-    body = incomplete.slice(0, 5).map((show) =>
-      `${show.venueName || show.venueCode} · ${show.showTime} · ${show.movieTitle}`
-    ).join("\n");
-    if (incomplete.length > 5) body += `\n+${incomplete.length - 5} more`;
-    url = `?date=${encodeURIComponent(payload.showDate || "")}&venue=ALL`;
-  } else {
-    return [];
-  }
+  if (event.event_type !== "daily_incomplete") return [];
+  const incomplete = Array.isArray(payload.incomplete) ? payload.incomplete : [];
+  const title = `Daily capture check - ${incomplete.length} ${incomplete.length === 1 ? "show" : "shows"} need attention`;
+  let body = incomplete.slice(0, 5).map((show) =>
+    `${show.venueName || show.venueCode} · ${show.showTime} · ${show.movieTitle}`
+  ).join("\n");
+  if (incomplete.length > 5) body += `\n+${incomplete.length - 5} more`;
+  const url = `?date=${encodeURIComponent(payload.showDate || "")}&venue=ALL`;
   return subscriptions.map((subscription) => deliveryStatement(
     db,
     env,
@@ -522,9 +508,7 @@ export async function processNotificationEvents(db, env, now = new Date()) {
     if (await finalCaptureAlertIsProtected(db, event)) continue;
     statements.push(...captureAlertDeliveryStatements(db, env, subscriptions, event, now));
   }
-  for (const event of events.filter((candidate) =>
-    new Set(["collector_offline", "collector_recovered", "daily_incomplete"]).has(candidate.event_type)
-  )) {
+  for (const event of events.filter((candidate) => candidate.event_type === "daily_incomplete")) {
     statements.push(...operationalAlertDeliveryStatements(db, env, subscriptions, event, now));
   }
   for (const event of events) {
