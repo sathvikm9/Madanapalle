@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { dashboardSnapshotFromRow, recordCaptureEvent } from "../src/database.js";
+import { dashboardServerShowRow, dashboardSnapshotFromRow, recordCaptureEvent } from "../src/database.js";
 
 const databaseUrl = new URL("../src/database.js", import.meta.url);
 
@@ -67,6 +67,22 @@ test("daily dashboard falls back to collector data when no server final exists",
   assert.equal(snapshot.id, "10");
   assert.equal(snapshot.dataOrigin, "collector");
   assert.equal(snapshot.sold, 21);
+});
+
+test("daily dashboard promotes a show discovered only by the server", () => {
+  const row = dashboardServerShowRow({
+    id: 735,
+    final_capture_at: "2026-12-04T12:50:00.000Z",
+    server_due_at: "2026-12-04T12:50:00.000Z",
+    server_job_status: "pending",
+    server_job_attempts: 0,
+    server_snapshot_id: null
+  });
+
+  assert.equal(row.dashboard_id, "server:735");
+  assert.equal(row.is_current, 1);
+  assert.equal(row.status, "scheduled");
+  assert.equal(row.capture_at, "2026-12-04T12:50:00.000Z");
 });
 
 test("discovery pairs a delayed shifted show with its removed predecessor", () => {

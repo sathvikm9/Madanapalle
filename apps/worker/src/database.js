@@ -670,6 +670,21 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
   };
 }
 
+export function dashboardServerShowRow(row) {
+  const serverSnapshot = Boolean(row.server_snapshot_id);
+  const jobStatus = String(row.server_job_status || "pending");
+  return {
+    ...row,
+    dashboard_id: `server:${row.id}`,
+    capture_at: row.server_due_at || row.final_capture_at,
+    is_current: 1,
+    status: serverSnapshot ? "completed" : (jobStatus === "failed" ? "missed" : "scheduled"),
+    capture_attempts: Number(row.server_job_attempts || 0),
+    last_error: serverSnapshot ? null : row.server_last_error,
+    snapshot_id: null
+  };
+}
+
 export async function dashboardData(db, date, venueCode, now = new Date(), options = {}) {
   await finalizeExpiredShows(db, now);
   const preferServer = Boolean(options.preferServer);
@@ -732,6 +747,46 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
   const showResult = allTheatres
     ? await showStatement.bind(date).all()
     : await showStatement.bind(venueCode, date).all();
+  let dashboardRows = showResult.results || [];
+  if (preferServer) {
+    const serverWhere = allTheatres
+      ? "server_shows.show_date=?"
+      : "server_shows.venue_code=? AND server_shows.show_date=?";
+    const serverOnly = await db.prepare(`SELECT server_shows.*,
+      server_snapshots.id AS server_snapshot_id,
+      server_snapshots.captured_at AS server_captured_at,
+      server_snapshots.capacity AS server_capacity,
+      server_snapshots.available AS server_available,
+      server_snapshots.sold AS server_sold,
+      server_snapshots.unknown AS server_unknown,
+      server_snapshots.collection_paise AS server_collection_paise,
+      server_snapshots.occupancy_percent AS server_occupancy_percent,
+      server_snapshots.categories_json AS server_categories_json,
+      server_snapshots.source AS server_source,
+      server_jobs.status AS server_job_status,
+      server_jobs.attempts AS server_job_attempts,
+      server_jobs.due_at AS server_due_at,
+      server_jobs.last_error AS server_last_error
+      FROM bms_testing_shows server_shows
+      LEFT JOIN bms_testing_snapshots server_snapshots
+        ON server_snapshots.testing_show_id=server_shows.id AND server_snapshots.phase='final'
+      LEFT JOIN bms_testing_capture_jobs server_jobs
+        ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
+      WHERE ${serverWhere}
+        AND server_shows.id=(SELECT latest.id FROM bms_testing_shows latest
+          WHERE latest.venue_code=server_shows.venue_code
+            AND latest.show_date=server_shows.show_date
+            AND latest.start_at=server_shows.start_at
+          ORDER BY latest.id DESC LIMIT 1)
+        AND NOT EXISTS (SELECT 1 FROM shows production
+          WHERE production.venue_code=server_shows.venue_code
+            AND production.show_date=server_shows.show_date
+            AND production.session_id=server_shows.session_id
+            AND production.is_current=1)
+      ORDER BY server_shows.start_at, server_shows.venue_code`)
+      .bind(...(allTheatres ? [date] : [venueCode, date])).all();
+    dashboardRows = dashboardRows.concat((serverOnly.results || []).map(dashboardServerShowRow));
+  }
 
   const changesWhere = allTheatres ? "events.show_date=?" : "events.venue_code=? AND events.show_date=?";
   const changesStatement = db.prepare(
@@ -751,14 +806,14 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
     ? await changesStatement.bind(date).all()
     : await changesStatement.bind(venueCode, date).all();
 
-  const resolvedShows = resolveInternalMovieCodes((showResult.results || []).map((row) => {
+  const resolvedShows = resolveInternalMovieCodes(dashboardRows.map((row) => {
     const snapshot = dashboardSnapshotFromRow(row, preferServer);
     const serverSelected = snapshot?.dataOrigin === "server";
     const finalCaptureDueAt = preferServer && row.server_due_at
       ? row.server_due_at
       : new Date(new Date(row.cutoff_at).getTime() - 60_000).toISOString();
     return {
-      id: String(row.id),
+      id: String(row.dashboard_id || row.id),
       venueCode: row.venue_code,
       venueName: row.venue_name,
       venueShortName: venueForCode(row.venue_code)?.shortName || row.venue_code,

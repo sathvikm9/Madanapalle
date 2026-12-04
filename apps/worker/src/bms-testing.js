@@ -64,6 +64,15 @@ export function bmsCaptureWaitMs(dueAt, now = new Date()) {
   return Math.max(0, due - current);
 }
 
+export function bmsCaptureClaimHorizon(reservedThrough, now = new Date()) {
+  const current = new Date(now);
+  const reserved = new Date(reservedThrough);
+  if (!Number.isFinite(current.getTime()) || !Number.isFinite(reserved.getTime())) {
+    throw new TypeError("Invalid capture claim horizon");
+  }
+  return new Date(Math.max(current.getTime(), reserved.getTime())).toISOString();
+}
+
 export function serverCaptureWindow(venueCode, cutoffAt) {
   const cutoff = new Date(cutoffAt);
   if (!Number.isFinite(cutoff.getTime())) throw new TypeError("Invalid provider cutoff time");
@@ -1261,13 +1270,14 @@ async function claimCapture(db, now, claimThrough = now) {
 async function runCaptures(env, nowDate, options) {
   const output = [];
   let browser = null;
+  const reservedThrough = bmsCaptureClaimThrough(nowDate);
   try {
     for (let index = 0; index < MAX_CAPTURES_PER_RUN; index += 1) {
       const claimNow = (index ? new Date() : nowDate).toISOString();
-      // Only the first claim looks ahead to the next minute. Once a browser is
-      // open, consume jobs that are already due (including every theatre that
-      // shares this cutoff) without holding Browser Run idle for a future slot.
-      const claimThrough = index ? claimNow : bmsCaptureClaimThrough(claimNow);
+      // Keep the original minute reservation for the whole invocation. This
+      // lets one browser capture adjacent provider windows such as District at
+      // :30 followed by Mini at :40 instead of abandoning the second show.
+      const claimThrough = bmsCaptureClaimHorizon(reservedThrough, claimNow);
       const job = await claimCapture(env.DB, claimNow, claimThrough);
       if (!job) break;
       const scheduledWaitMs = bmsCaptureWaitMs(job.job_due_at, new Date());

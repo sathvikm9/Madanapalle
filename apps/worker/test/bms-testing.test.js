@@ -6,6 +6,7 @@ import {
   BMS_DISCOVERY_PREFLIGHT_MS,
   BMS_TESTING_VENUE_CODES,
   activateDistrictSessionControl,
+  bmsCaptureClaimHorizon,
   bmsCaptureClaimThrough,
   bmsCaptureWaitMs,
   bmsDiscoveryIsActionable,
@@ -94,6 +95,14 @@ test("minute cron reserves second-level provider windows and waits for the exact
   assert.equal(bmsCaptureClaimThrough("2026-11-27T08:44:00.000Z"), "2026-11-27T08:44:45.000Z");
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:43:56.800Z"), 3_200);
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:44:02.000Z"), 0);
+  assert.equal(
+    bmsCaptureClaimHorizon("2026-11-27T08:44:45.000Z", "2026-11-27T08:44:38.000Z"),
+    "2026-11-27T08:44:45.000Z"
+  );
+  assert.equal(
+    bmsCaptureClaimHorizon("2026-11-27T08:44:45.000Z", "2026-11-27T08:44:49.000Z"),
+    "2026-11-27T08:44:49.000Z"
+  );
 });
 
 test("provider capture windows use BMS cutoff while protecting Mini and District from early closure", () => {
