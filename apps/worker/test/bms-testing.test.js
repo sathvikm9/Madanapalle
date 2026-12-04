@@ -111,13 +111,27 @@ test("provider capture windows use BMS cutoff while protecting Mini and District
     deadlineAt: "2026-11-27T05:50:45.000Z"
   });
   assert.deepEqual(serverCaptureWindow("MSDR", "2026-11-27T06:00:00.000Z"), {
-    dueAt: "2026-11-27T05:59:40.000Z",
+    dueAt: "2026-11-27T05:59:35.000Z",
     deadlineAt: "2026-11-27T05:59:55.000Z"
   });
   assert.deepEqual(serverCaptureWindow("SCM", "2026-11-27T05:45:00.000Z"), {
     dueAt: "2026-11-27T05:44:30.000Z",
     deadlineAt: "2026-11-27T05:44:50.000Z"
   });
+});
+
+test("one cron reservation contains adjacent Sai Chitra and Mini captures", () => {
+  const reservedThrough = bmsCaptureClaimThrough("2026-12-04T15:58:56.000Z");
+  const district = serverCaptureWindow("SCM", "2026-12-04T16:00:00.000Z");
+  const mini = serverCaptureWindow("MSDR", "2026-12-04T16:00:00.000Z");
+  assert.equal(reservedThrough, "2026-12-04T15:59:45.000Z");
+  assert.ok(district.dueAt <= reservedThrough);
+  assert.ok(mini.dueAt <= reservedThrough);
+  assert.equal(
+    bmsCaptureClaimHorizon(reservedThrough, "2026-12-04T15:59:34.000Z"),
+    reservedThrough,
+    "after Sai Chitra finishes, Mini remains claimable without waiting for another cron"
+  );
 });
 
 test("completed historical dates do not expose stale discovery failures", () => {
