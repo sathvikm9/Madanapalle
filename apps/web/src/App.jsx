@@ -10,7 +10,6 @@ import BmsTestingView from "./BmsTestingView.jsx";
 import { reportPwaInstallation, syncPushSubscription } from "./notifications.js";
 import {
   collectorIndicatorLabel,
-  collectorOfflineMessage,
   collectorRelativeTime,
   collectorStatusLabel,
   collectorStatusTone
@@ -122,20 +121,6 @@ function DashboardSkeleton() {
         {Array.from({ length: 3 }, (_, index) => <i key={index} />)}
       </div>
     </section>
-  );
-}
-
-function CollectorNotice({ health }) {
-  const message = collectorOfflineMessage(health);
-  if (!message) return null;
-  return (
-    <aside className="collector-notice" role="alert" aria-live="assertive">
-      <span className="collector-notice__icon" aria-hidden="true">!</span>
-      <span>
-        <strong>Collector offline</strong>
-        <small>{message}</small>
-      </span>
-    </aside>
   );
 }
 
@@ -784,8 +769,6 @@ export default function App() {
             </button>
           )}
         </nav>
-
-        {!inDemoMode && viewMode !== "testing" && <CollectorNotice health={collectorHealth} />}
 
         {isDailyView && <section className="date-control" aria-label="Dashboard filters">
           <div className="control-field">
