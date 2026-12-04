@@ -105,21 +105,29 @@ async function sha256(value) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function dashboardCacheRequest(date, venueCode) {
+function dashboardServerFirst(env, date) {
+  const enabled = String(env.DAILY_DASHBOARD_SERVER_FIRST || "").toLowerCase() === "true";
+  const firstDate = String(env.DAILY_DASHBOARD_SERVER_FIRST_FROM || "9999-12-31");
+  return enabled && validDate(firstDate) && date >= firstDate;
+}
+
+function dashboardCacheRequest(date, venueCode, preferServer = false) {
   const url = new URL("https://mpltalkies-dashboard-cache.invalid/api/dashboard");
   url.searchParams.set("date", date);
   url.searchParams.set("venueCode", venueCode);
+  url.searchParams.set("source", preferServer ? "server-first" : "collector-first");
   return new Request(url.toString(), { method: "GET" });
 }
 
-async function cachedDashboard(db, date, venueCode) {
+async function cachedDashboard(env, date, venueCode) {
+  const preferServer = dashboardServerFirst(env, date);
   const cache = globalThis.caches?.default;
-  const cacheKey = dashboardCacheRequest(date, venueCode);
+  const cacheKey = dashboardCacheRequest(date, venueCode, preferServer);
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit.json();
   }
-  const data = await dashboardData(db, date, venueCode);
+  const data = await dashboardData(env.DB, date, venueCode, new Date(), { preferServer });
   if (cache) {
     await cache.put(cacheKey, new Response(JSON.stringify(data), {
       headers: {
@@ -135,8 +143,10 @@ async function invalidateDashboardCache(date, venueCode) {
   const cache = globalThis.caches?.default;
   if (!cache || !validDate(date)) return;
   await Promise.all([
-    cache.delete(dashboardCacheRequest(date, venueCode)),
-    cache.delete(dashboardCacheRequest(date, "ALL"))
+    cache.delete(dashboardCacheRequest(date, venueCode, false)),
+    cache.delete(dashboardCacheRequest(date, venueCode, true)),
+    cache.delete(dashboardCacheRequest(date, "ALL", false)),
+    cache.delete(dashboardCacheRequest(date, "ALL", true))
   ]);
 }
 
@@ -215,7 +225,7 @@ async function route(request, env, origin, context) {
     const venueCode = String(url.searchParams.get("venueCode") || "SKMD");
     if (!validDate(date)) throw new RequestError("date must be a real YYYY-MM-DD date");
     if (!dashboardVenueForCode(venueCode)) throw new RequestError(`Venue ${venueCode} is not configured`);
-    return json(await cachedDashboard(env.DB, date, venueCode), 200, origin);
+    return json(await cachedDashboard(env, date, venueCode), 200, origin);
   }
 
   if (request.method === "GET" && url.pathname === "/api/testing/bms-dashboard") {

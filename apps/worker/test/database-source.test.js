@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { recordCaptureEvent } from "../src/database.js";
+import { dashboardSnapshotFromRow, recordCaptureEvent } from "../src/database.js";
 
 const databaseUrl = new URL("../src/database.js", import.meta.url);
 
@@ -13,6 +13,60 @@ test("finalizing a protected backup preserves the last failed-final diagnostic",
 
   assert.match(finalize, /THEN last_error ELSE COALESCE\(last_error, 'No successful capture before cutoff'\)/);
   assert.doesNotMatch(finalize, /THEN NULL ELSE COALESCE\(last_error/);
+});
+
+test("daily dashboard prefers a verified server final and accepts zero unavailable seats", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    snapshot_id: 10,
+    captured_at: "2026-12-04T05:49:10.000Z",
+    capacity: 271,
+    available: 250,
+    sold: 21,
+    unknown: 0,
+    collection_paise: 210_000,
+    occupancy_percent: 7.75,
+    categories_json: "[]",
+    source: "local-chrome-extension",
+    is_final: 1,
+    server_snapshot_id: 20,
+    server_captured_at: "2026-12-04T05:49:40.000Z",
+    server_capacity: 271,
+    server_available: 271,
+    server_sold: 0,
+    server_unknown: 0,
+    server_collection_paise: 0,
+    server_occupancy_percent: 0,
+    server_categories_json: "[]",
+    server_source: "bookmyshow-server-testing"
+  }, true);
+
+  assert.equal(snapshot.id, "20");
+  assert.equal(snapshot.dataOrigin, "server");
+  assert.equal(snapshot.sold, 0);
+  assert.equal(snapshot.available, 271);
+  assert.equal(snapshot.collectionPaise, 0);
+  assert.equal(snapshot.isFinal, true);
+});
+
+test("daily dashboard falls back to collector data when no server final exists", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    snapshot_id: 10,
+    captured_at: "2026-12-04T05:49:10.000Z",
+    capacity: 271,
+    available: 250,
+    sold: 21,
+    unknown: 0,
+    collection_paise: 210_000,
+    occupancy_percent: 7.75,
+    categories_json: "[]",
+    source: "local-chrome-extension",
+    is_final: 1,
+    server_snapshot_id: null
+  }, true);
+
+  assert.equal(snapshot.id, "10");
+  assert.equal(snapshot.dataOrigin, "collector");
+  assert.equal(snapshot.sold, 21);
 });
 
 test("discovery pairs a delayed shifted show with its removed predecessor", () => {

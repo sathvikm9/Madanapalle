@@ -647,10 +647,58 @@ export async function finalizeExpiredShows(db, now = new Date()) {
   return expired.results.length;
 }
 
-export async function dashboardData(db, date, venueCode, now = new Date()) {
+export function dashboardSnapshotFromRow(row, preferServer = false) {
+  const server = preferServer && Boolean(row.server_snapshot_id);
+  const prefix = server ? "server_" : "";
+  const id = row[`${prefix}snapshot_id`];
+  if (!id) return null;
+  const source = row[`${prefix}source`];
+  return {
+    id: String(id),
+    capturedAt: row[`${prefix}captured_at`],
+    capacity: Number(row[`${prefix}capacity`] || 0),
+    available: Number(row[`${prefix}available`] || 0),
+    sold: Number(row[`${prefix}sold`] || 0),
+    unknown: Number(row[`${prefix}unknown`] || 0),
+    collectionPaise: Number(row[`${prefix}collection_paise`] || 0),
+    occupancyPercent: Number(row[`${prefix}occupancy_percent`] || 0),
+    isFinal: server || Boolean(row.is_final),
+    source,
+    dataOrigin: server ? "server" : "collector",
+    isEstimated: String(source || "").includes("ticketnew-summary-estimate"),
+    categories: parseJson(row[`${prefix}categories_json`], [])
+  };
+}
+
+export async function dashboardData(db, date, venueCode, now = new Date(), options = {}) {
   await finalizeExpiredShows(db, now);
+  const preferServer = Boolean(options.preferServer);
   const allTheatres = venueCode === "ALL";
   const showWhere = allTheatres ? "shows.show_date=?" : "shows.venue_code=? AND shows.show_date=?";
+  const serverColumns = preferServer ? `,
+      server_snapshots.id AS server_snapshot_id,
+      server_snapshots.captured_at AS server_captured_at,
+      server_snapshots.capacity AS server_capacity,
+      server_snapshots.available AS server_available,
+      server_snapshots.sold AS server_sold,
+      server_snapshots.unknown AS server_unknown,
+      server_snapshots.collection_paise AS server_collection_paise,
+      server_snapshots.occupancy_percent AS server_occupancy_percent,
+      server_snapshots.categories_json AS server_categories_json,
+      server_snapshots.source AS server_source,
+      server_jobs.due_at AS server_due_at` : "";
+  const serverJoins = preferServer ? `
+     LEFT JOIN bms_testing_shows server_shows ON server_shows.id=(
+       SELECT candidate.id FROM bms_testing_shows candidate
+       WHERE candidate.venue_code=shows.venue_code
+         AND candidate.show_date=shows.show_date
+         AND candidate.session_id=shows.session_id
+       ORDER BY candidate.id DESC LIMIT 1
+     )
+     LEFT JOIN bms_testing_snapshots server_snapshots
+       ON server_snapshots.testing_show_id=server_shows.id AND server_snapshots.phase='final'
+     LEFT JOIN bms_testing_capture_jobs server_jobs
+       ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'` : "";
   const showStatement = db.prepare(
     `SELECT
       shows.*,
@@ -665,6 +713,7 @@ export async function dashboardData(db, date, venueCode, now = new Date()) {
       snapshots.categories_json,
       snapshots.is_final,
       snapshots.source
+      ${serverColumns}
      FROM shows
      LEFT JOIN snapshots ON snapshots.id=(
        SELECT latest.id FROM snapshots latest
@@ -676,6 +725,7 @@ export async function dashboardData(db, date, venueCode, now = new Date()) {
          latest.captured_at DESC
        LIMIT 1
      )
+     ${serverJoins}
      WHERE ${showWhere}
      ORDER BY shows.start_at ASC, shows.venue_code ASC, shows.is_current DESC, shows.first_seen_at ASC`
   );
@@ -701,42 +751,36 @@ export async function dashboardData(db, date, venueCode, now = new Date()) {
     ? await changesStatement.bind(date).all()
     : await changesStatement.bind(venueCode, date).all();
 
-  const resolvedShows = resolveInternalMovieCodes((showResult.results || []).map((row) => ({
-    id: String(row.id),
-    venueCode: row.venue_code,
-    venueName: row.venue_name,
-    venueShortName: venueForCode(row.venue_code)?.shortName || row.venue_code,
-    sessionId: row.session_id,
-    eventCode: row.event_code,
-    movieTitle: row.movie_title,
-    movieVariant: row.movie_variant,
-    language: row.language,
-    format: row.format,
-    showTime: row.show_time_label,
-    startAt: row.start_at,
-    captureDueAt: row.capture_at,
-    finalCaptureDueAt: new Date(new Date(row.cutoff_at).getTime() - 60_000).toISOString(),
-    cutoffAt: row.cutoff_at,
-    isCurrent: Boolean(row.is_current),
-    status: row.status,
-    captureAttempts: row.capture_attempts,
-    lastError: row.last_error,
-    advertisedCategories: parseJson(row.advertised_categories_json, []),
-    snapshot: row.snapshot_id ? {
-      id: String(row.snapshot_id),
-      capturedAt: row.captured_at,
-      capacity: row.capacity,
-      available: row.available,
-      sold: row.sold,
-      unknown: row.unknown,
-      collectionPaise: Number(row.collection_paise),
-      occupancyPercent: Number(row.occupancy_percent),
-      isFinal: Boolean(row.is_final),
-      source: row.source,
-      isEstimated: String(row.source || "").includes("ticketnew-summary-estimate"),
-      categories: parseJson(row.categories_json, [])
-    } : null
-  }))).map((show) => ({
+  const resolvedShows = resolveInternalMovieCodes((showResult.results || []).map((row) => {
+    const snapshot = dashboardSnapshotFromRow(row, preferServer);
+    const serverSelected = snapshot?.dataOrigin === "server";
+    const finalCaptureDueAt = preferServer && row.server_due_at
+      ? row.server_due_at
+      : new Date(new Date(row.cutoff_at).getTime() - 60_000).toISOString();
+    return {
+      id: String(row.id),
+      venueCode: row.venue_code,
+      venueName: row.venue_name,
+      venueShortName: venueForCode(row.venue_code)?.shortName || row.venue_code,
+      sessionId: row.session_id,
+      eventCode: row.event_code,
+      movieTitle: row.movie_title,
+      movieVariant: row.movie_variant,
+      language: row.language,
+      format: row.format,
+      showTime: row.show_time_label,
+      startAt: row.start_at,
+      captureDueAt: preferServer && row.server_due_at ? row.server_due_at : row.capture_at,
+      finalCaptureDueAt,
+      cutoffAt: row.cutoff_at,
+      isCurrent: Boolean(row.is_current),
+      status: serverSelected ? "completed" : row.status,
+      captureAttempts: row.capture_attempts,
+      lastError: serverSelected ? null : row.last_error,
+      advertisedCategories: parseJson(row.advertised_categories_json, []),
+      snapshot
+    };
+  })).map((show) => ({
     ...show,
     movieTitle: canonicalMovieTitle(show.movieTitle)
   }));
@@ -773,6 +817,7 @@ export async function dashboardData(db, date, venueCode, now = new Date()) {
     },
     venues: publicVenues(),
     generatedAt: now.toISOString(),
+    dataSourceMode: preferServer ? "server-first" : "collector-first",
     summary: {
       totalShows: currentShows.length,
       finalizedShows: finalized.length,
