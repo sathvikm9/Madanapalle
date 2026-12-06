@@ -43,15 +43,13 @@ const dateCode = (value) => String(value || "").replaceAll("-", "");
 const normalizedName = (value) => String(value || "").trim().replace(/\s+/g, " ").toUpperCase();
 const sleep = (ms) => ms ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 
-// Cloudflare's minute cron can arrive near the end of its minute. Reserve a
-// capture due at the next minute boundary, then wait for that exact due time.
-// This preserves the full BMS cutoff minute instead of first starting at :56.
+// Cloudflare cron can drift by a full minute. Reserve two ticks ahead, wait
+// without a browser session, then launch Chrome at the exact provider time.
+// A missing/delayed intermediate tick therefore cannot lose a narrow cutoff.
 export function bmsCaptureClaimThrough(now = new Date()) {
   const value = new Date(now);
   if (!Number.isFinite(value.getTime())) throw new TypeError("Invalid scheduler time");
-  if (value.getUTCSeconds() || value.getUTCMilliseconds()) {
-    value.setUTCMinutes(value.getUTCMinutes() + 1, 0, 0);
-  }
+  value.setUTCMinutes(value.getUTCMinutes() + 2, 0, 0);
   value.setUTCSeconds(CAPTURE_CLAIM_SECOND, 0);
   return value.toISOString();
 }
@@ -72,6 +70,14 @@ export function bmsCaptureReadyAt(job) {
 
 export function executeCaptureCluster(jobs, capture) {
   return Promise.all(jobs.map((job) => capture(job)));
+}
+
+export function captureClusterReadyAt(jobs) {
+  const readyTimes = (Array.isArray(jobs) ? jobs : [])
+    .map((job) => new Date(bmsCaptureReadyAt(job)).getTime())
+    .filter(Number.isFinite);
+  if (!readyTimes.length) throw new TypeError("Capture cluster has no valid jobs");
+  return new Date(Math.min(...readyTimes)).toISOString();
 }
 
 export function bmsCaptureClaimHorizon(reservedThrough, now = new Date()) {
@@ -1161,6 +1167,14 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       JSON.stringify(show.categories), show.provider || "bookmyshow", show.providerUrl || null,
       show.discoveredAt, now, now, now
     )));
+  // Replaced sessions must not expire later as capture failures. The current
+  // schedule row owns the slot; an unattempted obsolete job has no data worth
+  // retaining and must not create a false failure or notification.
+  await db.prepare(`DELETE FROM bms_testing_capture_jobs
+    WHERE status='pending' AND testing_show_id IN (
+      SELECT id FROM bms_testing_shows
+      WHERE venue_code=? AND show_date=? AND is_current=0
+    )`).bind(venue.venueCode, showDate).run();
   const rows = await db.prepare("SELECT id, venue_code, capture_at, final_capture_at, cutoff_at FROM bms_testing_shows WHERE venue_code=? AND show_date=? AND is_current=1")
     .bind(venue.venueCode, showDate).all();
   const jobs = [];
@@ -1398,6 +1412,11 @@ async function runCaptures(env, nowDate, options) {
       const claimThrough = bmsCaptureClaimHorizon(reservedThrough, claimNow);
       const jobs = await claimCaptureBatch(env.DB, claimNow, claimThrough, MAX_CAPTURES_PER_RUN - attempts);
       if (!jobs.length) break;
+      // Waiting does not consume Browser Rendering minutes. Launch only when
+      // the earliest page in this reserved cluster is actually due.
+      const clusterReadyAt = captureClusterReadyAt(jobs);
+      const clusterWaitMs = bmsCaptureWaitMs(clusterReadyAt, new Date());
+      if (clusterWaitMs) await sleep(clusterWaitMs);
       if (!browser && internalCaptureService(env) && env.BROWSER) browser = await launchBmsBrowser(env);
       const results = await executeCaptureCluster(jobs, (job) =>
         runCaptureJob(env, job, options, browser, claimNow)

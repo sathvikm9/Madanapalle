@@ -13,6 +13,7 @@ import {
   bmsCaptureWaitMs,
   bmsDiscoveryIsActionable,
   bmsTestingEnabled,
+  captureClusterReadyAt,
   decryptBmsSeatLayout,
   executeCaptureCluster,
   fetchBmsTestingCapture,
@@ -93,9 +94,9 @@ test("server discovery refreshes before a pending show without excessive polling
   );
 });
 
-test("minute cron reserves second-level provider windows and waits for the exact due time", () => {
-  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:43:56.800Z"), "2026-11-27T08:44:45.000Z");
-  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:44:00.000Z"), "2026-11-27T08:44:45.000Z");
+test("minute cron reserves two ticks early and waits for the exact due time", () => {
+  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:43:56.800Z"), "2026-11-27T08:45:45.000Z");
+  assert.equal(bmsCaptureClaimThrough("2026-11-27T08:44:00.000Z"), "2026-11-27T08:46:45.000Z");
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:43:56.800Z"), 3_200);
   assert.equal(bmsCaptureWaitMs("2026-11-27T08:44:00.000Z", "2026-11-27T08:44:02.000Z"), 0);
   assert.equal(
@@ -117,6 +118,10 @@ test("a retry waits for its retry time without delaying the rest of the cutoff c
     job_due_at: "2026-12-05T15:59:40.000Z",
     job_next_attempt_at: "2026-12-05T15:59:40.000Z"
   }), "2026-12-05T15:59:40.000Z");
+  assert.equal(captureClusterReadyAt([
+    { job_due_at: "2026-12-05T15:59:40.000Z", job_next_attempt_at: "2026-12-05T15:59:40.000Z" },
+    { job_due_at: "2026-12-05T15:59:30.000Z", job_next_attempt_at: "2026-12-05T15:59:38.000Z" }
+  ]), "2026-12-05T15:59:38.000Z");
 });
 
 test("two or three theatres in one cutoff cluster start without waiting for each other", async () => {
@@ -150,7 +155,7 @@ test("provider capture windows use BMS cutoff while protecting Mini and District
 });
 
 test("one cron reservation contains adjacent Sai Chitra and Mini captures", () => {
-  const reservedThrough = bmsCaptureClaimThrough("2026-12-04T15:58:56.000Z");
+  const reservedThrough = bmsCaptureClaimThrough("2026-12-04T15:57:56.000Z");
   const district = serverCaptureWindow("SCM", "2026-12-04T16:00:00.000Z");
   const mini = serverCaptureWindow("MSDR", "2026-12-04T16:00:00.000Z");
   assert.equal(reservedThrough, "2026-12-04T15:59:45.000Z");
@@ -168,7 +173,9 @@ test("the scheduler claims the whole cutoff cluster and captures it concurrently
   assert.match(source, /async function claimCaptureBatch/);
   assert.match(source, /LIMIT \?`\)\.bind\(claimThrough, now, limit\)\.all\(\)/);
   assert.match(source, /executeCaptureCluster\(jobs/);
+  assert.match(source, /if \(clusterWaitMs\) await sleep\(clusterWaitMs\);[\s\S]*if \(!browser[\s\S]*browser = await launchBmsBrowser\(env\)/);
   assert.match(source, /separate pages in one browser/);
+  assert.match(source, /DELETE FROM bms_testing_capture_jobs[\s\S]*is_current=0/);
   assert.doesNotMatch(source, /CAPTURE_SPACING_MS/);
 });
 
