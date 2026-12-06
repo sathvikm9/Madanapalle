@@ -9,6 +9,7 @@ import {
   movieReportRange,
   movieMatchesSearch,
   movieReportStartDate,
+  movieReportRefreshKey,
   orderMoviesForPicker,
   previousReportDate,
   reportCsv,
@@ -105,6 +106,16 @@ test("movie reports request only fully completed days", () => {
   assert.equal(movieQuery.get("completeDaysOnly"), "1");
   assert.equal(theatreQuery.has("completeDaysOnly"), false);
   assert.equal(completedReportEndDate([{ endDate: "2026-09-30" }], "2026-10-01"), "2026-09-30");
+});
+
+test("refreshes an open movie report when a newly completed day becomes available", () => {
+  const movie = { title: "Vrushakarma" };
+  const range = { startDate: "2026-12-04", endDate: "2026-12-06" };
+  const before = movieReportRefreshKey(movie, range, "2026-12-05");
+  const after = movieReportRefreshKey(movie, range, "2026-12-06");
+
+  assert.notEqual(before, after);
+  assert.equal(after, "Vrushakarma|full|2026-12-04|2026-12-06|2026-12-06");
 });
 
 test("counts unique screened dates across theatre summaries", () => {

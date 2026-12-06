@@ -164,6 +164,17 @@ export function completedReportEndDate(summaries, requestedEndDate) {
     .sort()[0] || requestedEndDate;
 }
 
+export function movieReportRefreshKey(movie, range, latestCompletedDate = "") {
+  if (!movie?.title || !range?.startDate || !range?.endDate) return "";
+  return [
+    movie.title,
+    "full",
+    range.startDate,
+    range.endDate,
+    latestCompletedDate || "no-completed-date"
+  ].join("|");
+}
+
 export function trackedReportDays(summaries) {
   const dates = new Set();
   for (const summary of Array.isArray(summaries) ? summaries : []) {

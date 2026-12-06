@@ -728,6 +728,19 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
   font-weight: 700;
 }
 .report-auto-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: report-update-pulse 1s ease-in-out infinite; }
+.report-coverage-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid #e9c9c4;
+  border-radius: 13px;
+  color: #87352f;
+  background: #fff4f1;
+}
+.report-coverage-warning strong { flex: 0 0 auto; font-size: 11px; }
+.report-coverage-warning span { font-size: 10px; line-height: 1.45; text-align: right; }
 .report-filters__dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
 .report-filters label > span,
 .report-filters legend {
@@ -1662,6 +1675,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
   .report-kind { width: 100%; gap: 4px; padding: 3px; border-radius: 11px; }
   .report-kind button { flex: 1 1 50%; min-width: 0; min-height: 34px; padding: 0 10px; border-radius: 8px; font-size: 10px; }
   .report-auto-status { right: 16px; bottom: 16px; min-height: 22px; padding-inline: 8px; font-size: 8px; }
+  .report-coverage-warning { align-items: flex-start; flex-direction: column; gap: 3px; padding: 11px 12px; }
+  .report-coverage-warning span { font-size: 9px; text-align: left; }
   .report-filters__scope { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-bottom: 10px; }
   .report-filters--movie .report-filters__scope { padding-bottom: 0; border-bottom: 0; }
   .movie-picker > label > span { margin-bottom: 4px; font-size: 8px; }

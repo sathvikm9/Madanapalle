@@ -153,12 +153,13 @@ test("merges AOT title aliases and preserves the original release day", () => {
   assert.equal(summary.total.ticketsSold, 300);
 });
 
-test("theatre report status advances only to a fully finalized date", async () => {
+test("theatre report status advances after every show is completed or missed", async () => {
   const db = {
     prepare(sql) {
       assert.match(sql, /effective_shows/);
       assert.match(sql, /server_shows\.show_date>='2026-12-04'/);
-      assert.match(sql, /SUM\(CASE WHEN status='completed' AND snapshot_id IS NOT NULL/);
+      assert.match(sql, /WHEN status='completed' AND snapshot_id IS NOT NULL/);
+      assert.match(sql, /WHEN status='missed' THEN 1/);
       return {
         bind(firstLiveDate) {
           assert.equal(firstLiveDate, "2026-08-21");
@@ -175,6 +176,7 @@ test("theatre report status advances only to a fully finalized date", async () =
   assert.deepEqual(await analyticsReportStatus(db, new Date("2026-10-22T18:00:00.000Z")), {
     firstLiveDate: "2026-08-21",
     latestCompletedDate: "2026-10-22",
+    latestReportableDate: "2026-10-22",
     generatedAt: "2026-10-22T18:00:00.000Z"
   });
 });
@@ -419,6 +421,34 @@ test("till-now mode includes the date after its final scheduled show is captured
 
   assert.equal(summary.endDate, "2026-09-01");
   assert.equal(summary.total.screenedShows, 2);
+  assert.deepEqual(summary.excludedIncompleteDates, []);
+});
+
+test("till-now mode includes captured collection after the day settles with a missed show", () => {
+  const summary = summarizeAnalyticsRows([
+    row({ show_date: "2026-09-01", start_at: "2026-09-01T02:00:00.000Z" }),
+    row({
+      show_date: "2026-09-01",
+      start_at: "2026-09-01T10:00:00.000Z",
+      venue_code: "ASRM",
+      status: "missed",
+      snapshot_id: null,
+      sold: null,
+      capacity: null,
+      collection_paise: null
+    })
+  ], {
+    movieTitle: "Irumudi",
+    venueCode: "ALL",
+    startDate: "2026-09-01",
+    endDate: "2026-09-01",
+    completeDaysOnly: true,
+    now: new Date("2026-09-02T00:00:00.000Z")
+  });
+
+  assert.equal(summary.endDate, "2026-09-01");
+  assert.equal(summary.total.screenedShows, 2);
+  assert.equal(summary.total.capturedShows, 1);
   assert.deepEqual(summary.excludedIncompleteDates, []);
 });
 

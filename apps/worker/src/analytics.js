@@ -135,29 +135,31 @@ export function summarizeAnalyticsRows(rows, {
   const total = emptyTotals();
   let resolvedTitle = allMovies ? "All movies" : movieTitle;
 
-  // A "till now" report must never mix its partly captured latest day into
-  // historical totals. Completeness for that latest date is intentionally
-  // measured across every theatre and movie, not only the requested movie.
-  // Older dates remain visible even when they contain a recorded miss.
+  // A "till now" report must not mix an actively running day into historical
+  // totals. Once every show is terminal, retain the captured collection even
+  // when one provider read was missed; screened/captured coverage makes that
+  // partial total explicit instead of hiding the whole day.
   const dateCompletion = new Map();
   for (const show of shows) {
     if (show.show_date < startDate || show.show_date > endDate) continue;
-    const state = dateCompletion.get(show.show_date) || { total: 0, captured: 0 };
+    const state = dateCompletion.get(show.show_date) || { total: 0, terminal: 0 };
     state.total += 1;
-    if (show.status === "completed" && show.snapshot_id) state.captured += 1;
+    if ((show.status === "completed" && show.snapshot_id) || show.status === "missed") {
+      state.terminal += 1;
+    }
     dateCompletion.set(show.show_date, state);
   }
   const latestDateState = dateCompletion.get(endDate);
-  const latestDateIsComplete = Boolean(
-    latestDateState?.total > 0 && latestDateState.captured === latestDateState.total
+  const latestDateIsSettled = Boolean(
+    latestDateState?.total > 0 && latestDateState.terminal === latestDateState.total
   );
-  const excludedIncompleteDates = completeDaysOnly && !latestDateIsComplete ? [endDate] : [];
+  const excludedIncompleteDates = completeDaysOnly && !latestDateIsSettled ? [endDate] : [];
 
   for (const show of shows) {
     if (!allMovies && movieTitleKey(show.movieTitle) !== wantedTitle) continue;
     if (show.show_date < startDate || show.show_date > endDate) continue;
     if (venueCode !== "ALL" && show.venue_code !== venueCode) continue;
-    if (completeDaysOnly && show.show_date === endDate && !latestDateIsComplete) continue;
+    if (completeDaysOnly && show.show_date === endDate && !latestDateIsSettled) continue;
     if (new Date(show.start_at).getTime() > nowMs) continue;
 
     if (!allMovies) resolvedTitle = canonicalMovieTitle(show.movieTitle);
@@ -263,13 +265,19 @@ export async function analyticsReportStatus(db, now = new Date()) {
        WHERE show_date>=?
        GROUP BY show_date
        HAVING COUNT(*)>0
-         AND SUM(CASE WHEN status='completed' AND snapshot_id IS NOT NULL THEN 1 ELSE 0 END)=COUNT(*)
+         AND SUM(CASE
+           WHEN status='completed' AND snapshot_id IS NOT NULL THEN 1
+           WHEN status='missed' THEN 1
+           ELSE 0
+         END)=COUNT(*)
      ) completed`
   ).bind(ANALYTICS_FIRST_DATE).first();
 
+  const latestReportableDate = row?.latest_completed_date || null;
   return {
     firstLiveDate: ANALYTICS_FIRST_DATE,
-    latestCompletedDate: row?.latest_completed_date || null,
+    latestCompletedDate: latestReportableDate,
+    latestReportableDate,
     generatedAt: now.toISOString()
   };
 }

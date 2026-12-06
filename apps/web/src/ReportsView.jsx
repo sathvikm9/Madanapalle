@@ -6,6 +6,7 @@ import {
   completedTheatreReportDate,
   movieMatchesSearch,
   movieReportRange,
+  movieReportRefreshKey,
   orderMoviesForPicker,
   previousReportDate,
   reportSummaryQuery,
@@ -627,6 +628,7 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
   const [movieOptions, setMovieOptions] = useState(() => demo ? demoMovies : []);
   const [movieCatalogLoading, setMovieCatalogLoading] = useState(false);
   const [movieCatalogError, setMovieCatalogError] = useState("");
+  const [latestCompletedReportDate, setLatestCompletedReportDate] = useState("");
   const [selectedMovie, setSelectedMovie] = useState(initialDemoMovie);
   const [movieReportSection, setMovieReportSection] = useState(() => storedPreference(MOVIE_REPORT_SECTION_KEY) === "theatre" ? "theatre" : "day");
   const [summaries, setSummaries] = useState([]);
@@ -654,7 +656,9 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
         if (!response.ok) throw new Error(`Report status returned ${response.status}`);
         const status = await response.json();
         if (cancelled) return;
-        const nextMaxDate = completedTheatreReportDate(maxDate, status.latestCompletedDate);
+        const latestReportableDate = status.latestReportableDate || status.latestCompletedDate;
+        setLatestCompletedReportDate(String(latestReportableDate || ""));
+        const nextMaxDate = completedTheatreReportDate(maxDate, latestReportableDate);
         const previousMaxDate = theatreReportMaxDateRef.current;
         theatreReportMaxDateRef.current = nextMaxDate;
         setTheatreReportMaxDate(nextMaxDate);
@@ -680,9 +684,9 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
   }, [apiBase, demo, initialTheatreReportMaxDate, maxDate]);
 
   useEffect(() => {
-    if (demo || movieOptions.length) return undefined;
+    if (demo) return undefined;
     let cancelled = false;
-    setMovieCatalogLoading(true);
+    if (!movieOptions.length) setMovieCatalogLoading(true);
     fetch(`${apiBase}/api/analytics/catalog`, { cache: "no-store" })
       .then((response) => {
         if (!response.ok) throw new Error(`Movie catalogue returned ${response.status}`);
@@ -693,7 +697,9 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
         const movies = sortMoviesByGross((catalog.movies || []).filter((movie) => movie?.title));
         const highestGrossingMovie = movies.find((movie) => movie.title === storedMovieTitle) || movies[0] || null;
         setMovieOptions(movies);
-        setSelectedMovie(highestGrossingMovie);
+        setSelectedMovie((current) => (
+          movies.find((movie) => movie.title === current?.title) || highestGrossingMovie
+        ));
         setMovieCatalogError("");
       })
       .catch(() => {
@@ -703,7 +709,7 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
         if (!cancelled) setMovieCatalogLoading(false);
       });
     return () => { cancelled = true; };
-  }, [apiBase, demo, maxDate, movieOptions.length, storedMovieTitle]);
+  }, [apiBase, demo, latestCompletedReportDate, storedMovieTitle]);
 
   const selectedMovieRange = useMemo(
     () => movieReportRange(selectedMovie, "full", maxDate),
@@ -772,11 +778,11 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
 
   useEffect(() => {
     if (reportType !== "movie" || !selectedMovie?.title || !selectedMovieRange) return;
-    const reportKey = `${selectedMovie.title}|full|${selectedMovieRange.startDate}|${selectedMovieRange.endDate}`;
+    const reportKey = movieReportRefreshKey(selectedMovie, selectedMovieRange, latestCompletedReportDate);
     if (autoMovieReportRef.current === reportKey) return;
     autoMovieReportRef.current = reportKey;
     void runReport();
-  }, [reportType, runReport, selectedMovie, selectedMovieRange]);
+  }, [latestCompletedReportDate, reportType, runReport, selectedMovie, selectedMovieRange]);
 
   const appliedSortBy = appliedReport?.reportType === "movie" ? "gross" : "tickets";
   const model = useMemo(() => buildReportModel(summaries, "theatre", appliedSortBy), [appliedSortBy, summaries]);
@@ -793,6 +799,10 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
     && appliedReport.movieView === "full"
     && appliedReport.movie?.lastTrackedDate
     && appliedReport.movie.lastTrackedDate < maxDate;
+  const missingReportShows = Math.max(
+    0,
+    Number(model.totals.screenedShows || 0) - Number(model.totals.capturedShows || 0)
+  );
   const allSelected = selectedCodes.length === allCodes.length;
 
   useEffect(() => {
@@ -949,6 +959,13 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
               <div><span>Tickets sold</span><strong>{number.format(model.totals.ticketsSold)}</strong><small>{number.format(model.totals.housefullShows)} housefull</small></div>
               <div><span>Total collection</span><strong>{money.format(model.totals.collectionPaise / 100)}</strong><small>₹5 MC adjusted</small></div>
             </section>
+          )}
+
+          {missingReportShows > 0 && (
+            <aside className="report-coverage-warning" role="status">
+              <strong>Incomplete capture coverage</strong>
+              <span>{number.format(model.totals.capturedShows)} of {number.format(model.totals.screenedShows)} shows captured. Collection excludes {number.format(missingReportShows)} missing {missingReportShows === 1 ? "show" : "shows"}.</span>
+            </aside>
           )}
 
           {appliedReport?.reportType === "movie" && (
