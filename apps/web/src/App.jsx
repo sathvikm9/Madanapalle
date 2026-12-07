@@ -28,8 +28,9 @@ const inDemoMode = pageParams.get("demo") === "1";
 const installRequested = pageParams.get("install") === "1";
 const installPreview = import.meta.env.DEV ? pageParams.get("installPreview") : "";
 const notificationsPreview = import.meta.env.DEV && pageParams.get("notificationsPreview") === "1";
-// BMS server testing is isolated from the production collector and database tables.
-const BMS_TESTING_TAB_ENABLED = true;
+// Keep the server collector running, but hide its internal testing dashboard
+// from the production navigation until we intentionally publish it again.
+const BMS_TESTING_TAB_ENABLED = false;
 // Keep Ask MPLTalkies implemented but hidden until the feature is ready to return.
 const ASK_MPLTALKIES_ENABLED = false;
 const INSTALL_DISMISSED_KEY = "mpltalkies-install-dismissed-at";
