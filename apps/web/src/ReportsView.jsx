@@ -877,7 +877,7 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
       <form className={`report-filters${reportType === "movie" ? " report-filters--movie" : ""}`} onSubmit={(event) => { event.preventDefault(); void runReport(); }}>
         <div className="report-kind" aria-label="Report type">
           <button type="button" className={reportType === "movie" ? "is-active" : ""} aria-pressed={reportType === "movie"} onClick={() => changeReportType("movie")}>
-            Movie report
+            Movie Report
           </button>
           <button type="button" className={reportType === "all" ? "is-active" : ""} aria-pressed={reportType === "all"} onClick={() => changeReportType("all")}>
             Theatre Report

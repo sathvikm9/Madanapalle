@@ -653,7 +653,7 @@ export default function App() {
             aria-pressed={viewMode === "reports"}
             onClick={openReports}
           >
-            Movie Reports
+            Reports
           </button>
           {BMS_TESTING_TAB_ENABLED && (
             <button
