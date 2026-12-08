@@ -7,7 +7,7 @@ import {
   reconcileHistoricalScheduleChanges
 } from "@skct/core";
 import { parseJson, RequestError, resolveInternalMovieCodes } from "./logic.js";
-import { serverLowCountAdjustment } from "./source-policy.js";
+import { lowCountAdjustment } from "./source-policy.js";
 import { dashboardVenueForCode, publicVenues, venueForCode } from "./venues.js";
 
 const UPSERT_SHOW = `
@@ -660,9 +660,9 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
   const rawCollectionPaise = Number(row[`${prefix}collection_paise`] || 0);
   const rawOccupancyPercent = Number(row[`${prefix}occupancy_percent`] || 0);
   const rawCategories = parseJson(row[`${prefix}categories_json`], []);
-  const adjustmentReason = server ? serverLowCountAdjustment(row.venue_code, rawSold) : null;
-  const lowCountAdjustment = Boolean(adjustmentReason);
-  const categories = lowCountAdjustment
+  const adjustmentReason = lowCountAdjustment(row.venue_code, rawSold, row.show_date);
+  const hasLowCountAdjustment = Boolean(adjustmentReason);
+  const categories = hasLowCountAdjustment
     ? rawCategories.map((category) => ({
       ...category,
       available: Number(category.capacity || 0),
@@ -675,17 +675,17 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
     id: String(id),
     capturedAt: row[`${prefix}captured_at`],
     capacity,
-    available: lowCountAdjustment ? capacity : rawAvailable,
-    sold: lowCountAdjustment ? 0 : rawSold,
+    available: hasLowCountAdjustment ? capacity : rawAvailable,
+    sold: hasLowCountAdjustment ? 0 : rawSold,
     unknown: Number(row[`${prefix}unknown`] || 0),
-    collectionPaise: lowCountAdjustment ? 0 : rawCollectionPaise,
-    occupancyPercent: lowCountAdjustment ? 0 : rawOccupancyPercent,
+    collectionPaise: hasLowCountAdjustment ? 0 : rawCollectionPaise,
+    occupancyPercent: hasLowCountAdjustment ? 0 : rawOccupancyPercent,
     isFinal: server || Boolean(row.is_final),
     source,
     dataOrigin: server ? "server" : "collector",
     isEstimated: String(source || "").includes("ticketnew-summary-estimate"),
     categories,
-    ...(lowCountAdjustment ? {
+    ...(hasLowCountAdjustment ? {
       rawSold,
       rawCollectionPaise,
       adjustmentReason

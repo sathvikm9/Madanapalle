@@ -158,6 +158,74 @@ test("BookMyShow server counts of exactly 6 remain reportable", () => {
   assert.equal(snapshot.adjustmentReason, undefined);
 });
 
+test("historical Chrome captures follow the same Sai Chitra low-count rule", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    show_date: "2026-10-05",
+    venue_code: "SCM",
+    snapshot_id: 248,
+    captured_at: "2026-10-05T12:14:33.000Z",
+    capacity: 424,
+    available: 400,
+    sold: 24,
+    unknown: 0,
+    collection_paise: 240_000,
+    occupancy_percent: 5.66,
+    categories_json: JSON.stringify([
+      { name: "RESERVED CL", capacity: 317, available: 293, sold: 24, unknown: 0, collectionPaise: 240_000 }
+    ]),
+    source: "local-chrome-extension",
+    is_final: 1
+  }, false);
+
+  assert.equal(snapshot.dataOrigin, "collector");
+  assert.equal(snapshot.sold, 0);
+  assert.equal(snapshot.collectionPaise, 0);
+  assert.equal(snapshot.rawSold, 24);
+  assert.equal(snapshot.adjustmentReason, "sai-chitra-under-25");
+});
+
+test("historical Chrome captures follow the same BookMyShow low-count rule", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    show_date: "2026-09-23",
+    venue_code: "RTDM",
+    snapshot_id: 249,
+    capacity: 720,
+    available: 719,
+    sold: 1,
+    unknown: 0,
+    collection_paise: 10_000,
+    occupancy_percent: 0.14,
+    categories_json: "[]",
+    source: "local-chrome-extension",
+    is_final: 1
+  }, false);
+
+  assert.equal(snapshot.sold, 0);
+  assert.equal(snapshot.collectionPaise, 0);
+  assert.equal(snapshot.rawSold, 1);
+  assert.equal(snapshot.adjustmentReason, "bookmyshow-under-6");
+});
+
+test("captures before the 21 August launch remain untouched", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    show_date: "2026-08-20",
+    venue_code: "SCM",
+    snapshot_id: 250,
+    capacity: 424,
+    available: 405,
+    sold: 19,
+    unknown: 0,
+    collection_paise: 190_000,
+    occupancy_percent: 4.48,
+    categories_json: "[]",
+    source: "local-chrome-extension",
+    is_final: 1
+  }, false);
+
+  assert.equal(snapshot.sold, 19);
+  assert.equal(snapshot.adjustmentReason, undefined);
+});
+
 test("daily dashboard promotes a show discovered only by the server", () => {
   const row = dashboardServerShowRow({
     id: 735,

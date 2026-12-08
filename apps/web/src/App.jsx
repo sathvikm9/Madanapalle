@@ -236,7 +236,7 @@ function ShowCard({ show }) {
               <div className="show-card__metric"><span>Gross</span><strong>{money.format(show.snapshot.collectionPaise / 100)}</strong></div>
               {show.snapshot.adjustmentReason ? (
                 <p className="show-card__adjustment">
-                  Server collected <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
+                  Captured <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
                 </p>
               ) : null}
             </>

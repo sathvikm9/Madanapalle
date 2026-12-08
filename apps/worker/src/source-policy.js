@@ -1,4 +1,5 @@
 export const SERVER_COLLECTION_FROM = "2026-12-04";
+export const LOW_COUNT_POLICY_FROM = "2026-08-21";
 export const SAI_CHITRA_MINIMUM_REPORTABLE_SEATS = 25;
 export const BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS = 6;
 export const BOOKMYSHOW_VENUE_CODES = ["SKMD", "RTDM", "ASRM", "MSDR", "SUTD"];
@@ -7,7 +8,8 @@ export function usesServerCollection(showDate) {
   return String(showDate || "") >= SERVER_COLLECTION_FROM;
 }
 
-export function serverLowCountAdjustment(venueCode, sold) {
+export function lowCountAdjustment(venueCode, sold, showDate = LOW_COUNT_POLICY_FROM) {
+  if (String(showDate || "") < LOW_COUNT_POLICY_FROM) return null;
   const code = String(venueCode || "").toUpperCase();
   const rawSold = Number(sold || 0);
   if (rawSold <= 0) return null;
@@ -19,6 +21,18 @@ export function serverLowCountAdjustment(venueCode, sold) {
   }
   return null;
 }
+
+const COLLECTOR_LOW_COUNT_SQL = `(
+  shows.show_date>='${LOW_COUNT_POLICY_FROM}'
+  AND (
+    (shows.venue_code='SCM' AND snapshots.sold>0
+      AND snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS})
+    OR
+    (shows.venue_code IN ('SKMD','RTDM','ASRM','MSDR','SUTD')
+      AND snapshots.sold>0
+      AND snapshots.sold<${BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS})
+  )
+)`;
 
 const SERVER_LOW_COUNT_SQL = `(
   (server_shows.venue_code='SCM' AND server_snapshots.sold>0
@@ -53,11 +67,23 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
     snapshots.id AS snapshot_id,
     snapshots.captured_at,
     snapshots.capacity,
-    snapshots.available,
-    snapshots.sold,
+    CASE
+      WHEN ${COLLECTOR_LOW_COUNT_SQL} THEN snapshots.capacity
+      ELSE snapshots.available
+    END AS available,
+    CASE
+      WHEN ${COLLECTOR_LOW_COUNT_SQL} THEN 0
+      ELSE snapshots.sold
+    END AS sold,
     snapshots.unknown,
-    snapshots.collection_paise,
-    snapshots.occupancy_percent,
+    CASE
+      WHEN ${COLLECTOR_LOW_COUNT_SQL} THEN 0
+      ELSE snapshots.collection_paise
+    END AS collection_paise,
+    CASE
+      WHEN ${COLLECTOR_LOW_COUNT_SQL} THEN 0
+      ELSE snapshots.occupancy_percent
+    END AS occupancy_percent,
     snapshots.categories_json,
     snapshots.source
   FROM shows

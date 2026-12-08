@@ -4,9 +4,10 @@ import {
   EFFECTIVE_SHOWS_CTE,
   BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS,
   BOOKMYSHOW_VENUE_CODES,
+  LOW_COUNT_POLICY_FROM,
   SAI_CHITRA_MINIMUM_REPORTABLE_SEATS,
   SERVER_COLLECTION_FROM,
-  serverLowCountAdjustment,
+  lowCountAdjustment,
   usesServerCollection
 } from "../src/source-policy.js";
 
@@ -26,8 +27,8 @@ test("effective reporting rows never mix the two sources on the same date", () =
 
 test("Sai Chitra low-count policy is shared by dashboard, reports and notifications", () => {
   assert.equal(SAI_CHITRA_MINIMUM_REPORTABLE_SEATS, 25);
-  assert.equal(serverLowCountAdjustment("SCM", 19), "sai-chitra-under-25");
-  assert.equal(serverLowCountAdjustment("SCM", 25), null);
+  assert.equal(lowCountAdjustment("SCM", 19, "2026-08-21"), "sai-chitra-under-25");
+  assert.equal(lowCountAdjustment("SCM", 25, "2026-08-21"), null);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.venue_code='SCM'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_snapshots\.sold<25/);
 });
@@ -35,10 +36,21 @@ test("Sai Chitra low-count policy is shared by dashboard, reports and notificati
 test("BookMyShow low-count policy is shared by dashboard, reports and notifications", () => {
   assert.equal(BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS, 6);
   assert.deepEqual(BOOKMYSHOW_VENUE_CODES, ["SKMD", "RTDM", "ASRM", "MSDR", "SUTD"]);
-  assert.equal(serverLowCountAdjustment("RTDM", 5), "bookmyshow-under-6");
-  assert.equal(serverLowCountAdjustment("SUTD", 1), "bookmyshow-under-6");
-  assert.equal(serverLowCountAdjustment("SKMD", 6), null);
-  assert.equal(serverLowCountAdjustment("SCM", 5), "sai-chitra-under-25");
+  assert.equal(lowCountAdjustment("RTDM", 5, "2026-08-21"), "bookmyshow-under-6");
+  assert.equal(lowCountAdjustment("SUTD", 1, "2026-08-21"), "bookmyshow-under-6");
+  assert.equal(lowCountAdjustment("SKMD", 6, "2026-08-21"), null);
+  assert.equal(lowCountAdjustment("SCM", 5, "2026-08-21"), "sai-chitra-under-25");
   assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.venue_code IN \('SKMD','RTDM','ASRM','MSDR','SUTD'\)/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_snapshots\.sold<6/);
+});
+
+test("historical collector rows use the low-count policy from launch day", () => {
+  assert.equal(LOW_COUNT_POLICY_FROM, "2026-08-21");
+  assert.equal(lowCountAdjustment("SCM", 19, "2026-08-20"), null);
+  assert.equal(lowCountAdjustment("SCM", 19, "2026-08-21"), "sai-chitra-under-25");
+  assert.match(EFFECTIVE_SHOWS_CTE, /shows\.show_date>='2026-08-21'/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /shows\.venue_code='SCM'/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /snapshots\.sold<25/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /shows\.venue_code IN \('SKMD','RTDM','ASRM','MSDR','SUTD'\)/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /snapshots\.sold<6/);
 });
