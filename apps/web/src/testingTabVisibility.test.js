@@ -8,6 +8,8 @@ test("production navigation stays simple and hides the internal testing dashboar
   assert.match(appSource, /const BMS_TESTING_TAB_ENABLED = false;/);
   assert.match(appSource, />\s*Reports\s*</);
   assert.doesNotMatch(appSource, />\s*Movie Reports\s*</);
+  assert.doesNotMatch(appSource, /Collection Desk/);
+  assert.match(appSource, /<strong>MPLTalkies<\/strong>/);
   assert.match(reportsSource, />\s*Movie Report\s*</);
   assert.match(reportsSource, />\s*Theatre Report\s*</);
 });

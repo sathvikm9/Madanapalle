@@ -621,7 +621,7 @@ export default function App() {
       <header className="topbar">
         <a className="brand" href="./" aria-label="MPLTalkies home">
           <span className="brand__mark">MPL</span>
-          <span><strong>MPLTalkies</strong><small>Collection Desk</small></span>
+          <strong>MPLTalkies</strong>
         </a>
         <div className="topbar__actions">
           <NotificationSettings apiBase={API_BASE} preview={notificationsPreview} />

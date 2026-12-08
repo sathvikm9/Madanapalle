@@ -54,9 +54,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   font-family: "DM Serif Display", serif;
   font-size: 15px;
 }
-.brand strong, .brand small { display: block; }
-.brand strong { font-size: 14px; line-height: 1.15; }
-.brand small { margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.brand strong { display: flex; align-items: center; align-self: stretch; font-size: 14px; line-height: 1; }
 .updated-dot { width: 7px; height: 7px; border-radius: 50%; background: #28a578; box-shadow: 0 0 0 5px rgba(40, 165, 120, .11); }
 .topbar__actions { display: flex; align-items: center; gap: 12px; }
 .collector-health { position: relative; --collector-accent: #197252; }
