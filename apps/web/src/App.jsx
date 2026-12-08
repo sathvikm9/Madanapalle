@@ -50,9 +50,18 @@ const number = new Intl.NumberFormat("en-IN");
 const dateTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit"
 });
+const displayTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true
+});
 const displayDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", day: "2-digit", month: "long", year: "numeric"
 });
+
+function formatDisplayTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return displayTime.format(date).replace(/\s*(am|pm)$/i, (_, period) => ` ${period.toUpperCase()}`);
+}
 
 function StatusPill({ status }) {
   const labels = { completed: "Final", estimated: "Estimated", scheduled: "Scheduled", capturing: "Capturing", missed: "Missed", replaced: "Replaced", removed: "Removed" };
@@ -227,7 +236,7 @@ function ShowCard({ show }) {
             </>
           ) : (
             <div className="pending-copy">
-              <strong>Pending</strong>
+              <strong>Pending - {formatDisplayTime(show.cutoffAt)}</strong>
             </div>
           )}
         </div>
