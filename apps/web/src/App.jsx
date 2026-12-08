@@ -234,6 +234,11 @@ function ShowCard({ show }) {
             <>
               <div className="show-card__metric"><span>Tickets sold</span><strong>{number.format(show.snapshot.sold)}</strong></div>
               <div className="show-card__metric"><span>Gross</span><strong>{money.format(show.snapshot.collectionPaise / 100)}</strong></div>
+              {show.snapshot.adjustmentReason === "sai-chitra-under-25" ? (
+                <p className="show-card__adjustment">
+                  Server collected <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
+                </p>
+              ) : null}
             </>
           ) : (
             <div className="pending-copy">

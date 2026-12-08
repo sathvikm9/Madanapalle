@@ -67,6 +67,56 @@ test("daily dashboard never substitutes collector data after the server cutover"
   assert.equal(snapshot, null);
 });
 
+test("Sai Chitra server counts below 25 retain raw evidence but report zero everywhere", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    venue_code: "SCM",
+    server_snapshot_id: 244,
+    server_captured_at: "2026-12-08T05:44:33.959Z",
+    server_capacity: 424,
+    server_available: 405,
+    server_sold: 19,
+    server_unknown: 0,
+    server_collection_paise: 190_000,
+    server_occupancy_percent: 4.48,
+    server_categories_json: JSON.stringify([
+      { name: "FIRST CL", capacity: 107, available: 107, sold: 0, unknown: 0, collectionPaise: 0 },
+      { name: "RESERVED CL", capacity: 317, available: 298, sold: 19, unknown: 0, collectionPaise: 190_000 }
+    ]),
+    server_source: "district-server-testing-seat-map"
+  }, true);
+
+  assert.equal(snapshot.sold, 0);
+  assert.equal(snapshot.available, 424);
+  assert.equal(snapshot.collectionPaise, 0);
+  assert.equal(snapshot.occupancyPercent, 0);
+  assert.equal(snapshot.rawSold, 19);
+  assert.equal(snapshot.rawCollectionPaise, 190_000);
+  assert.equal(snapshot.adjustmentReason, "sai-chitra-under-25");
+  assert.deepEqual(snapshot.categories.map((category) => [category.available, category.sold, category.collectionPaise]), [
+    [107, 0, 0],
+    [317, 0, 0]
+  ]);
+});
+
+test("Sai Chitra server counts of exactly 25 remain reportable", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    venue_code: "SCM",
+    server_snapshot_id: 245,
+    server_capacity: 424,
+    server_available: 399,
+    server_sold: 25,
+    server_unknown: 0,
+    server_collection_paise: 250_000,
+    server_occupancy_percent: 5.9,
+    server_categories_json: "[]",
+    server_source: "district-server-testing-seat-map"
+  }, true);
+
+  assert.equal(snapshot.sold, 25);
+  assert.equal(snapshot.collectionPaise, 250_000);
+  assert.equal(snapshot.adjustmentReason, undefined);
+});
+
 test("daily dashboard promotes a show discovered only by the server", () => {
   const row = dashboardServerShowRow({
     id: 735,

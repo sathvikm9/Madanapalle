@@ -7,6 +7,7 @@ import {
   reconcileHistoricalScheduleChanges
 } from "@skct/core";
 import { parseJson, RequestError, resolveInternalMovieCodes } from "./logic.js";
+import { saiChitraLowCountAdjustment } from "./source-policy.js";
 import { dashboardVenueForCode, publicVenues, venueForCode } from "./venues.js";
 
 const UPSERT_SHOW = `
@@ -653,20 +654,41 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
   const id = row[`${prefix}snapshot_id`];
   if (!id) return null;
   const source = row[`${prefix}source`];
+  const capacity = Number(row[`${prefix}capacity`] || 0);
+  const rawAvailable = Number(row[`${prefix}available`] || 0);
+  const rawSold = Number(row[`${prefix}sold`] || 0);
+  const rawCollectionPaise = Number(row[`${prefix}collection_paise`] || 0);
+  const rawOccupancyPercent = Number(row[`${prefix}occupancy_percent`] || 0);
+  const rawCategories = parseJson(row[`${prefix}categories_json`], []);
+  const lowCountAdjustment = server && saiChitraLowCountAdjustment(row.venue_code, rawSold);
+  const categories = lowCountAdjustment
+    ? rawCategories.map((category) => ({
+      ...category,
+      available: Number(category.capacity || 0),
+      sold: 0,
+      unknown: 0,
+      collectionPaise: 0
+    }))
+    : rawCategories;
   return {
     id: String(id),
     capturedAt: row[`${prefix}captured_at`],
-    capacity: Number(row[`${prefix}capacity`] || 0),
-    available: Number(row[`${prefix}available`] || 0),
-    sold: Number(row[`${prefix}sold`] || 0),
+    capacity,
+    available: lowCountAdjustment ? capacity : rawAvailable,
+    sold: lowCountAdjustment ? 0 : rawSold,
     unknown: Number(row[`${prefix}unknown`] || 0),
-    collectionPaise: Number(row[`${prefix}collection_paise`] || 0),
-    occupancyPercent: Number(row[`${prefix}occupancy_percent`] || 0),
+    collectionPaise: lowCountAdjustment ? 0 : rawCollectionPaise,
+    occupancyPercent: lowCountAdjustment ? 0 : rawOccupancyPercent,
     isFinal: server || Boolean(row.is_final),
     source,
     dataOrigin: server ? "server" : "collector",
     isEstimated: String(source || "").includes("ticketnew-summary-estimate"),
-    categories: parseJson(row[`${prefix}categories_json`], [])
+    categories,
+    ...(lowCountAdjustment ? {
+      rawSold,
+      rawCollectionPaise,
+      adjustmentReason: "sai-chitra-under-25"
+    } : {})
   };
 }
 

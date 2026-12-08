@@ -1,7 +1,15 @@
 export const SERVER_COLLECTION_FROM = "2026-12-04";
+export const SAI_CHITRA_MINIMUM_REPORTABLE_SEATS = 25;
 
 export function usesServerCollection(showDate) {
   return String(showDate || "") >= SERVER_COLLECTION_FROM;
+}
+
+export function saiChitraLowCountAdjustment(venueCode, sold) {
+  const rawSold = Number(sold || 0);
+  return String(venueCode || "").toUpperCase() === "SCM"
+    && rawSold > 0
+    && rawSold < SAI_CHITRA_MINIMUM_REPORTABLE_SEATS;
 }
 
 // This CTE is the single reporting contract for MPLTalkies. Historical rows
@@ -74,11 +82,31 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
     server_snapshots.id AS snapshot_id,
     server_snapshots.captured_at,
     server_snapshots.capacity,
-    server_snapshots.available,
-    server_snapshots.sold,
+    CASE
+      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
+        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      THEN server_snapshots.capacity
+      ELSE server_snapshots.available
+    END AS available,
+    CASE
+      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
+        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      THEN 0
+      ELSE server_snapshots.sold
+    END AS sold,
     server_snapshots.unknown,
-    server_snapshots.collection_paise,
-    server_snapshots.occupancy_percent,
+    CASE
+      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
+        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      THEN 0
+      ELSE server_snapshots.collection_paise
+    END AS collection_paise,
+    CASE
+      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
+        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      THEN 0
+      ELSE server_snapshots.occupancy_percent
+    END AS occupancy_percent,
     server_snapshots.categories_json,
     server_snapshots.source
   FROM bms_testing_shows server_shows
