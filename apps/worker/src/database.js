@@ -7,7 +7,7 @@ import {
   reconcileHistoricalScheduleChanges
 } from "@skct/core";
 import { parseJson, RequestError, resolveInternalMovieCodes } from "./logic.js";
-import { saiChitraLowCountAdjustment } from "./source-policy.js";
+import { serverLowCountAdjustment } from "./source-policy.js";
 import { dashboardVenueForCode, publicVenues, venueForCode } from "./venues.js";
 
 const UPSERT_SHOW = `
@@ -660,7 +660,8 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
   const rawCollectionPaise = Number(row[`${prefix}collection_paise`] || 0);
   const rawOccupancyPercent = Number(row[`${prefix}occupancy_percent`] || 0);
   const rawCategories = parseJson(row[`${prefix}categories_json`], []);
-  const lowCountAdjustment = server && saiChitraLowCountAdjustment(row.venue_code, rawSold);
+  const adjustmentReason = server ? serverLowCountAdjustment(row.venue_code, rawSold) : null;
+  const lowCountAdjustment = Boolean(adjustmentReason);
   const categories = lowCountAdjustment
     ? rawCategories.map((category) => ({
       ...category,
@@ -687,7 +688,7 @@ export function dashboardSnapshotFromRow(row, preferServer = false) {
     ...(lowCountAdjustment ? {
       rawSold,
       rawCollectionPaise,
-      adjustmentReason: "sai-chitra-under-25"
+      adjustmentReason
     } : {})
   };
 }

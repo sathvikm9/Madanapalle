@@ -117,6 +117,47 @@ test("Sai Chitra server counts of exactly 25 remain reportable", () => {
   assert.equal(snapshot.adjustmentReason, undefined);
 });
 
+test("BookMyShow server counts below 6 retain raw evidence but report zero", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    venue_code: "RTDM",
+    server_snapshot_id: 246,
+    server_capacity: 720,
+    server_available: 715,
+    server_sold: 5,
+    server_unknown: 0,
+    server_collection_paise: 49_500,
+    server_occupancy_percent: 0.69,
+    server_categories_json: JSON.stringify([
+      { name: "RESERVED", capacity: 720, available: 715, sold: 5, unknown: 0, collectionPaise: 49_500 }
+    ]),
+    server_source: "bookmyshow-server-testing"
+  }, true);
+
+  assert.equal(snapshot.sold, 0);
+  assert.equal(snapshot.collectionPaise, 0);
+  assert.equal(snapshot.rawSold, 5);
+  assert.equal(snapshot.adjustmentReason, "bookmyshow-under-6");
+});
+
+test("BookMyShow server counts of exactly 6 remain reportable", () => {
+  const snapshot = dashboardSnapshotFromRow({
+    venue_code: "SKMD",
+    server_snapshot_id: 247,
+    server_capacity: 657,
+    server_available: 651,
+    server_sold: 6,
+    server_unknown: 0,
+    server_collection_paise: 47_400,
+    server_occupancy_percent: 0.91,
+    server_categories_json: "[]",
+    server_source: "bookmyshow-server-testing"
+  }, true);
+
+  assert.equal(snapshot.sold, 6);
+  assert.equal(snapshot.collectionPaise, 47_400);
+  assert.equal(snapshot.adjustmentReason, undefined);
+});
+
 test("daily dashboard promotes a show discovered only by the server", () => {
   const row = dashboardServerShowRow({
     id: 735,

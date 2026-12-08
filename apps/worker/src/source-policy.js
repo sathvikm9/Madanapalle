@@ -1,16 +1,33 @@
 export const SERVER_COLLECTION_FROM = "2026-12-04";
 export const SAI_CHITRA_MINIMUM_REPORTABLE_SEATS = 25;
+export const BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS = 6;
+export const BOOKMYSHOW_VENUE_CODES = ["SKMD", "RTDM", "ASRM", "MSDR", "SUTD"];
 
 export function usesServerCollection(showDate) {
   return String(showDate || "") >= SERVER_COLLECTION_FROM;
 }
 
-export function saiChitraLowCountAdjustment(venueCode, sold) {
+export function serverLowCountAdjustment(venueCode, sold) {
+  const code = String(venueCode || "").toUpperCase();
   const rawSold = Number(sold || 0);
-  return String(venueCode || "").toUpperCase() === "SCM"
-    && rawSold > 0
-    && rawSold < SAI_CHITRA_MINIMUM_REPORTABLE_SEATS;
+  if (rawSold <= 0) return null;
+  if (code === "SCM" && rawSold < SAI_CHITRA_MINIMUM_REPORTABLE_SEATS) {
+    return "sai-chitra-under-25";
+  }
+  if (BOOKMYSHOW_VENUE_CODES.includes(code) && rawSold < BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS) {
+    return "bookmyshow-under-6";
+  }
+  return null;
 }
+
+const SERVER_LOW_COUNT_SQL = `(
+  (server_shows.venue_code='SCM' AND server_snapshots.sold>0
+    AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS})
+  OR
+  (server_shows.venue_code IN ('SKMD','RTDM','ASRM','MSDR','SUTD')
+    AND server_snapshots.sold>0
+    AND server_snapshots.sold<${BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS})
+)`;
 
 // This CTE is the single reporting contract for MPLTalkies. Historical rows
 // come from the Chrome collector through 3 December; server rows are the only
@@ -83,27 +100,23 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
     server_snapshots.captured_at,
     server_snapshots.capacity,
     CASE
-      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
-        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      WHEN ${SERVER_LOW_COUNT_SQL}
       THEN server_snapshots.capacity
       ELSE server_snapshots.available
     END AS available,
     CASE
-      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
-        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      WHEN ${SERVER_LOW_COUNT_SQL}
       THEN 0
       ELSE server_snapshots.sold
     END AS sold,
     server_snapshots.unknown,
     CASE
-      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
-        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      WHEN ${SERVER_LOW_COUNT_SQL}
       THEN 0
       ELSE server_snapshots.collection_paise
     END AS collection_paise,
     CASE
-      WHEN server_shows.venue_code='SCM' AND server_snapshots.sold>0
-        AND server_snapshots.sold<${SAI_CHITRA_MINIMUM_REPORTABLE_SEATS}
+      WHEN ${SERVER_LOW_COUNT_SQL}
       THEN 0
       ELSE server_snapshots.occupancy_percent
     END AS occupancy_percent,
