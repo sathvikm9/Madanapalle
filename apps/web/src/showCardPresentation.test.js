@@ -11,3 +11,10 @@ test("pending show cards stay simple while completed cards keep results", () => 
   assert.match(source, /<span>Tickets sold<\/span>/);
   assert.match(source, /<span>Gross<\/span>/);
 });
+
+test("adjusted zero shows replace price breakdown with the captured-seat note", () => {
+  const source = fs.readFileSync(new URL("./App.jsx", import.meta.url), "utf8");
+  assert.match(source, /show\.snapshot\?\.adjustmentReason \? \(/);
+  assert.match(source, /Captured <strong>\{number\.format\(show\.snapshot\.rawSold\)\}<\/strong> seats · marked as <strong>0<\/strong>/);
+  assert.match(source, /open && !show\.snapshot\?\.adjustmentReason/);
+});

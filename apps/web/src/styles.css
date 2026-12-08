@@ -1302,8 +1302,6 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
 .show-card__metric + .show-card__metric { padding-left: 16px; border-left: 1px solid rgba(23, 32, 30, .09); }
 .show-card__metric > span { margin-bottom: 5px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
 .show-card__metric > strong { font-size: clamp(23px, 2.7vw, 30px); line-height: 1.05; font-weight: 700; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.show-card__adjustment { grid-column: 1 / -1; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(23, 32, 30, .09); color: #8b5b11; font-size: 10px; line-height: 1.35; }
-.show-card__adjustment strong { color: inherit; }
 .show-card__result--pending { grid-template-columns: 1fr; }
 .show-card__result--pending .pending-copy { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .pending-copy strong { color: var(--muted); font-size: 16px; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
@@ -1328,6 +1326,8 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
 .show-card__capture em { flex-basis: 100%; color: #835810; font-size: 9px; font-style: normal; }
 .show-card__capture--estimated > i { background: #d6942c; box-shadow: 0 0 0 4px rgba(214, 148, 44, .12); }
 .show-card__capture--pending > i { background: #9b9d98; box-shadow: 0 0 0 4px rgba(155, 157, 152, .12); }
+.show-card__adjustment-note { margin: 0; color: #8b5b11; font-size: 10px; line-height: 1.35; text-align: right; white-space: nowrap; }
+.show-card__adjustment-note strong { color: inherit; }
 .show-card__meta button { min-height: 36px; display: inline-flex; align-items: center; gap: 8px; padding: 0 11px 0 12px; border: 1px solid var(--line-soft); border-radius: 10px; color: var(--ink); background: #faf8f3; font-size: 10px; font-weight: 700; white-space: nowrap; transition: border-color .18s ease, background-color .18s ease, transform .18s ease; }
 .show-card__meta button:hover { border-color: #c7c1b5; background: #f5f1e9; }
 .show-card__meta button:active { transform: scale(.98); }
@@ -2106,7 +2106,7 @@ html[data-theme="dark"] body { color: var(--ink); background: #0d1312; }
 [data-theme="dark"] .report-result__body .animated-disclosure > .report-result__row:hover { background: #1d2623; }
 [data-theme="dark"] .movie-daily__week { border-color: #62413d; color: #ff9a93; background: #2d211f; }
 [data-theme="dark"] .show-card__metric + .show-card__metric { border-left-color: rgba(238, 242, 239, .1); }
-[data-theme="dark"] .show-card__adjustment { color: #f4d48a; border-top-color: rgba(238, 242, 239, .1); }
+[data-theme="dark"] .show-card__adjustment-note { color: #f4d48a; }
 [data-theme="dark"] .movie-card__badges span { color: #c1cbc7; background: #2a3431; }
 [data-theme="dark"] .movie-card__badges .is-missed { color: #ffaaa4; background: #3a2422; }
 [data-theme="dark"] .status--completed,

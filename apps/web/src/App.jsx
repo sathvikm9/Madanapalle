@@ -234,11 +234,6 @@ function ShowCard({ show }) {
             <>
               <div className="show-card__metric"><span>Tickets sold</span><strong>{number.format(show.snapshot.sold)}</strong></div>
               <div className="show-card__metric"><span>Gross</span><strong>{money.format(show.snapshot.collectionPaise / 100)}</strong></div>
-              {show.snapshot.adjustmentReason ? (
-                <p className="show-card__adjustment">
-                  Captured <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
-                </p>
-              ) : null}
             </>
           ) : (
             <div className="pending-copy">
@@ -268,12 +263,18 @@ function ShowCard({ show }) {
             </span>
           </div>
         )}
-        <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-          <span>{open ? "Hide prices" : "Price breakdown"}</span>
-          <i aria-hidden="true">⌄</i>
-        </button>
+        {show.snapshot?.adjustmentReason ? (
+          <p className="show-card__adjustment-note">
+            Captured <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
+          </p>
+        ) : (
+          <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+            <span>{open ? "Hide prices" : "Price breakdown"}</span>
+            <i aria-hidden="true">⌄</i>
+          </button>
+        )}
       </footer>
-      {open && (
+      {open && !show.snapshot?.adjustmentReason && (
         <div className="price-table" role="region" aria-label={`${show.showTime} price breakdown`}>
           <div className="price-table__head"><span>Class</span><span>Listed → adjusted</span><span>Sold</span><span>Gross</span></div>
           {prices.map((category) => (
