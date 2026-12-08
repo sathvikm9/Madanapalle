@@ -12,6 +12,16 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icons/mpltalkies.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <script>
+      try {
+        if (localStorage.getItem("mpltalkies-color-mode") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#101614");
+          document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute("content", "black-translucent");
+        }
+      } catch {}
+    </script>
     <title>MPLTalkies</title>
   </head>
   <body>

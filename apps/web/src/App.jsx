@@ -21,6 +21,7 @@ import {
   shouldAutoRefreshDashboard,
   TODAY_REFRESH_INTERVAL_MS
 } from "./dashboardRefresh.js";
+import { applyTheme, oppositeTheme, readStoredTheme } from "./theme.js";
 
 const API_BASE = (import.meta.env.VITE_API_BASE || "http://localhost:8787").replace(/\/$/, "");
 const pageParams = new URLSearchParams(window.location.search);
@@ -350,6 +351,10 @@ function MovieCard({ movie }) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState(readStoredTheme);
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
   const initialIndiaDate = indiaToday();
   const [latestDate, setLatestDate] = useState(initialIndiaDate);
   const [selectedDate, setSelectedDate] = useState(
@@ -629,6 +634,25 @@ export default function App() {
           <strong>MPLTalkies</strong>
         </a>
         <div className="topbar__actions">
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={`Switch to ${theme === "dark" ? "regular" : "dark"} mode`}
+            aria-pressed={theme === "dark"}
+            onClick={() => setTheme((current) => oppositeTheme(current))}
+          >
+            <svg className="theme-toggle__icon" viewBox="0 0 24 24" aria-hidden="true">
+              {theme === "dark" ? (
+                <>
+                  <circle cx="12" cy="12" r="3.5" />
+                  <path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
+                </>
+              ) : (
+                <path d="M20 15.2A8.5 8.5 0 0 1 8.8 4a8.5 8.5 0 1 0 11.2 11.2Z" />
+              )}
+            </svg>
+            <span className="theme-toggle__label">{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
           <NotificationSettings apiBase={API_BASE} preview={notificationsPreview} />
         </div>
       </header>
