@@ -7,7 +7,7 @@ import {
   reconcileHistoricalScheduleChanges
 } from "@skct/core";
 import { parseJson, RequestError, resolveInternalMovieCodes } from "./logic.js";
-import { lowCountAdjustment } from "./source-policy.js";
+import { EFFECTIVE_SCHEDULES_CTE, lowCountAdjustment } from "./source-policy.js";
 import { dashboardVenueForCode, publicVenues, venueForCode } from "./venues.js";
 
 const UPSERT_SHOW = `
@@ -100,19 +100,27 @@ function movieMetadataIsEligible(show) {
 async function firstTrackedStartByMovie(db, shows) {
   const titles = Array.from(new Set(shows.map((show) => String(show.movieTitle || "").trim()).filter(Boolean)));
   if (!titles.length) return new Map();
-
-  const results = await db.batch(titles.map((title) => db.prepare(
-    `SELECT start_at
-     FROM shows
-     WHERE movie_title=? COLLATE NOCASE
-     ORDER BY start_at ASC
-     LIMIT 1`
-  ).bind(title)));
-
-  return new Map(titles.map((title, index) => [
-    normalizedMovieTitle(title),
-    results[index]?.results?.[0]?.start_at || null
-  ]));
+  // Since 4 December the server collector is the reporting source. Querying
+  // only the legacy Chrome table left every new server-only movie without a
+  // first show, which JavaScript then interpreted as 1 January 1970.
+  const result = await db.prepare(
+    `WITH ${EFFECTIVE_SCHEDULES_CTE}
+     SELECT movie_title, MIN(start_at) AS first_start_at
+     FROM effective_schedules
+     WHERE movie_title IS NOT NULL AND TRIM(movie_title)!=''
+     GROUP BY movie_title`
+  ).all();
+  const earliest = new Map();
+  for (const row of result.results || []) {
+    const key = normalizedMovieTitle(row.movie_title);
+    const candidate = row.first_start_at;
+    const current = earliest.get(key);
+    if (candidate && (!current || new Date(candidate) < new Date(current))) earliest.set(key, candidate);
+  }
+  return new Map(titles.map((title) => {
+    const key = normalizedMovieTitle(title);
+    return [key, earliest.get(key) || null];
+  }));
 }
 
 async function releaseDateByMovie(db, shows) {

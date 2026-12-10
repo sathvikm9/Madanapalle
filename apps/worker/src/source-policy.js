@@ -43,6 +43,28 @@ const SERVER_LOW_COUNT_SQL = `(
     AND server_snapshots.sold<${BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS})
 )`;
 
+// Lightweight companion to EFFECTIVE_SHOWS_CTE for schedule-only lookups.
+// It follows the identical Chrome/server boundary without joining snapshots,
+// keeping dashboard movie-run labels inexpensive on D1.
+export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
+  SELECT movie_title, start_at
+  FROM shows
+  WHERE shows.is_current=1 AND shows.show_date<'${SERVER_COLLECTION_FROM}'
+
+  UNION ALL
+
+  SELECT server_shows.movie_title, server_shows.start_at
+  FROM bms_testing_shows server_shows
+  WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
+    AND server_shows.id=(
+      SELECT latest.id FROM bms_testing_shows latest
+      WHERE latest.venue_code=server_shows.venue_code
+        AND latest.show_date=server_shows.show_date
+        AND latest.start_at=server_shows.start_at
+      ORDER BY latest.id DESC LIMIT 1
+    )
+)`;
+
 // This CTE is the single reporting contract for MPLTalkies. Historical rows
 // come from the Chrome collector through 3 December; server rows are the only
 // reporting source from 4 December onward.

@@ -15,6 +15,17 @@ test("finalizing a protected backup preserves the last failed-final diagnostic",
   assert.doesNotMatch(finalize, /THEN NULL ELSE COALESCE\(last_error/);
 });
 
+test("movie run labels derive their first show from the effective reporting source", () => {
+  const source = fs.readFileSync(databaseUrl, "utf8");
+  const start = source.indexOf("async function firstTrackedStartByMovie");
+  const end = source.indexOf("async function releaseDateByMovie", start);
+  const lookup = source.slice(start, end);
+
+  assert.match(lookup, /EFFECTIVE_SCHEDULES_CTE/);
+  assert.match(lookup, /FROM effective_schedules/);
+  assert.doesNotMatch(lookup, /FROM shows\s/);
+});
+
 test("daily dashboard prefers a verified server final and accepts zero unavailable seats", () => {
   const snapshot = dashboardSnapshotFromRow({
     snapshot_id: 10,

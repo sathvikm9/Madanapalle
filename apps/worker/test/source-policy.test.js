@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   EFFECTIVE_SHOWS_CTE,
+  EFFECTIVE_SCHEDULES_CTE,
   BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS,
   BOOKMYSHOW_VENUE_CODES,
   LOW_COUNT_POLICY_FROM,
@@ -23,6 +24,12 @@ test("effective reporting rows never mix the two sources on the same date", () =
   assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.show_date>='2026-12-04'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_snapshots\.phase='final'/);
   assert.doesNotMatch(EFFECTIVE_SHOWS_CTE, /server_shows\.is_current=1/);
+});
+
+test("effective schedule lookups use the same cutover without snapshot joins", () => {
+  assert.match(EFFECTIVE_SCHEDULES_CTE, /shows\.show_date<'2026-12-04'/);
+  assert.match(EFFECTIVE_SCHEDULES_CTE, /server_shows\.show_date>='2026-12-04'/);
+  assert.doesNotMatch(EFFECTIVE_SCHEDULES_CTE, /snapshots/);
 });
 
 test("Sai Chitra low-count policy is shared by dashboard, reports and notifications", () => {

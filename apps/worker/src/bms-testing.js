@@ -1,4 +1,4 @@
-import { calculateCollection } from "@skct/core";
+import { calculateCollection, movieRunIsAvailable, movieTitleKey } from "@skct/core";
 import puppeteer from "@cloudflare/puppeteer";
 import { venueForCode } from "./venues.js";
 
@@ -42,6 +42,45 @@ const elapsedMs = (started, finished) => Math.max(0, new Date(finished).getTime(
 const dateCode = (value) => String(value || "").replaceAll("-", "");
 const normalizedName = (value) => String(value || "").trim().replace(/\s+/g, " ").toUpperCase();
 const sleep = (ms) => ms ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+function providerReleaseDate(...values) {
+  for (const value of values.flat()) {
+    const text = String(value || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    if (/^\d{8}$/.test(text)) return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
+  }
+  return null;
+}
+
+function absoluteProviderUrl(base, value) {
+  if (!value) return null;
+  try { return new URL(String(value), base).toString(); }
+  catch { return null; }
+}
+
+export function parseBmsReleaseDateText(value) {
+  const months = new Map([
+    ["jan", "01"], ["feb", "02"], ["mar", "03"], ["apr", "04"],
+    ["may", "05"], ["jun", "06"], ["jul", "07"], ["aug", "08"],
+    ["sep", "09"], ["oct", "10"], ["nov", "11"], ["dec", "12"]
+  ]);
+  const match = String(value || "").match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+(\d{4})\b/i);
+  if (!match) return null;
+  const day = String(Number(match[1])).padStart(2, "0");
+  return `${match[3]}-${months.get(match[2].slice(0, 3).toLowerCase())}-${day}`;
+}
+
+function movieSlug(value) {
+  return String(value || "")
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function indiaHour(value) {
+  return Number(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23"
+  }).format(new Date(value)));
+}
 
 // Cloudflare cron can drift by a full minute. Reserve two ticks ahead, wait
 // without a browser session, then launch Chrome at the exact provider time.
@@ -507,7 +546,43 @@ async function fetchBmsTheatreScheduleBrowser(env, venue, showDate, options = {}
   const url = `${BMS_BASE}/cinemas/mdnp/${venue.slug}/buytickets/${venue.venueCode}/${dateCode(showDate)}`;
   return withBmsBrowser(env, async (page) => {
     const html = await gotoInBrowser(page, url, `${venue.shortName} schedule request`);
-    return parseBmsTheatreSchedule(html, venue, showDate, options.now || new Date());
+    const shows = parseBmsTheatreSchedule(html, venue, showDate, options.now || new Date());
+    const eventCodes = [...new Set(shows.map((show) => show.eventCode))];
+    const eventUrls = await page.evaluate((codes) => Object.fromEntries(codes.map((code) => {
+      const href = Array.from(document.querySelectorAll("a[href]")).find((link) =>
+        String(link.getAttribute("href") || "").toUpperCase().includes(String(code).toUpperCase()))?.href;
+      return [code, href || null];
+    })), eventCodes);
+    for (const eventCode of eventCodes) {
+      const eventShows = shows.filter((show) => show.eventCode === eventCode);
+      if (eventShows.some((show) => show.releaseDate)) continue;
+      const movieKey = movieTitleKey(eventShows[0]?.movieTitle);
+      const known = movieKey ? await env.DB.prepare(
+        "SELECT release_date, source FROM movie_releases WHERE movie_key=? AND status='verified' LIMIT 1"
+      ).bind(movieKey).first() : null;
+      if (known?.release_date) {
+        for (const show of eventShows) show.releaseDate = known.release_date;
+        continue;
+      }
+      // An official date is only required when the first local show is in the
+      // evening; morning/afternoon starts are unambiguously Day 1 already.
+      if (Math.min(...eventShows.map((show) => indiaHour(show.startAt))) < 18) continue;
+      const movieUrl = eventUrls[eventCode] ||
+        `${BMS_BASE}/movies/madanapalle/${movieSlug(eventShows[0].movieTitle)}/${eventCode}`;
+      try {
+        await gotoInBrowser(page, movieUrl, `${eventShows[0].movieTitle} release-date request`);
+        const releaseDate = parseBmsReleaseDateText(await page.evaluate(() => document.body?.innerText || ""));
+        if (!releaseDate) continue;
+        for (const show of eventShows) {
+          show.releaseDate = releaseDate;
+          show.movieMetadataUrl = movieUrl;
+        }
+      } catch {
+        // Release metadata is supplementary. Never discard a valid theatre
+        // schedule when a movie detail page is temporarily unavailable.
+      }
+    }
+    return shows;
   }, options.browser);
 }
 
@@ -763,6 +838,12 @@ export function parseBmsTheatreSchedule(html, venue, showDate, now = new Date())
     const startAt = codeToDate(show.ShowDateTime).toISOString();
     const cutoffAt = codeToDate(show.CutOffDateTime).toISOString();
     const captureWindow = serverCaptureWindow(venue.venueCode, cutoffAt);
+    const releaseDate = providerReleaseDate(
+      child.EventReleaseDate, child.ReleaseDate, child.releaseDate,
+      event.EventReleaseDate, event.ReleaseDate, event.releaseDate
+    );
+    const movieUrl = absoluteProviderUrl(BMS_BASE,
+      child.EventURL || child.EventUrl || child.eventUrl || event.EventURL || event.EventUrl || event.eventUrl);
     result.push({
       naturalKey: [venue.venueCode, code, show.ShowTimeCode, sessionId, eventCode].join(":"),
       venueCode: venue.venueCode, venueName: venue.name, showDate, showDateCode: code,
@@ -771,6 +852,10 @@ export function parseBmsTheatreSchedule(html, venue, showDate, now = new Date())
       finalCaptureAt: captureWindow.dueAt, sessionId, eventCode,
       movieTitle: String(event.EventTitle || child.EventName || "Untitled movie"),
       movieVariant: String(child.EventName || event.EventTitle || ""),
+      releaseDate,
+      movieMetadataProvider: "bookmyshow",
+      movieMetadataEventCode: eventCode,
+      movieMetadataUrl: movieUrl,
       language: String(child.EventLanguage || child.EventLang || ""), format: String(child.EventDimension || ""),
       screenName: String(show.ScreenName || ""), discoveredAt,
       categories: (show.Categories || []).map((category) => ({
@@ -886,6 +971,11 @@ export function parseDistrictTheatreSchedule(html, venue, showDate, now = new Da
   const shows = [];
   for (const group of groups) {
     const metadata = group.data || {};
+    const releaseDate = providerReleaseDate(metadata.releaseDate, metadata.release_date, group.releaseDate);
+    const contentId = String(metadata.contentId || "").trim();
+    const metadataEventCode = contentId ? `MV${contentId}` : null;
+    const metadataMovieUrl = absoluteProviderUrl(DISTRICT_BASE,
+      metadata.entityUrl || metadata.entityURL || metadata.url || group.entityUrl);
     for (const session of group.sessions || []) {
       if (String(session.showDate || "") !== showDate) continue;
       const sessionId = String(session.sid || "").trim();
@@ -931,6 +1021,10 @@ export function parseDistrictTheatreSchedule(html, venue, showDate, now = new Da
         eventCode,
         movieTitle: String(group.entityName || metadata.name || metadata.label || "Untitled movie"),
         movieVariant: String(metadata.name || metadata.label || group.entityName || ""),
+        releaseDate,
+        movieMetadataProvider: "district",
+        movieMetadataEventCode: metadataEventCode,
+        movieMetadataUrl: metadataMovieUrl,
         language: String(session.lang || metadata.lang || metadata.languages || ""),
         format: String(session.scrnFmt || metadata.scrnFmt || ""),
         screenName: String(session.audi || ""),
@@ -1006,6 +1100,10 @@ export function normalizeServiceShows(payload, venue, showDate, now) {
       eventCode,
       movieTitle: String(show.movieTitle || "Untitled movie"),
       movieVariant: String(show.movieVariant || ""),
+      releaseDate: providerReleaseDate(show.releaseDate),
+      movieMetadataProvider: String(show.movieMetadataProvider || show.provider || "bookmyshow"),
+      movieMetadataEventCode: String(show.movieMetadataEventCode || eventCode),
+      movieMetadataUrl: show.movieMetadataUrl ? String(show.movieMetadataUrl) : null,
       language: String(show.language || ""),
       format: String(show.format || ""),
       screenName: String(show.screenName || ""),
@@ -1167,6 +1265,42 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       JSON.stringify(show.categories), show.provider || "bookmyshow", show.providerUrl || null,
       show.discoveredAt, now, now, now
     )));
+  const releaseStatements = [];
+  const seenMovieKeys = new Set();
+  for (const show of shows) {
+    const movieKey = movieTitleKey(show.movieTitle);
+    if (!movieKey || seenMovieKeys.has(movieKey) || !movieRunIsAvailable(show.movieTitle)) continue;
+    seenMovieKeys.add(movieKey);
+    const eventCode = /^ET\d+$/i.test(String(show.eventCode || "")) ? String(show.eventCode).toUpperCase() : null;
+    const releaseDate = providerReleaseDate(show.releaseDate);
+    const provider = String(show.movieMetadataProvider || show.provider || (eventCode ? "bookmyshow" : "")).toLowerCase() || null;
+    const metadataCode = String(show.movieMetadataEventCode || eventCode || show.eventCode || "").toUpperCase() || null;
+    releaseStatements.push(db.prepare(`INSERT INTO movie_releases (
+      movie_key, movie_title, bms_event_code,
+      metadata_provider, metadata_event_code, metadata_movie_url,
+      first_tracked_at, first_tracked_date, release_date, source, status,
+      verified_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(movie_key) DO UPDATE SET
+      movie_title=excluded.movie_title,
+      bms_event_code=COALESCE(movie_releases.bms_event_code, excluded.bms_event_code),
+      metadata_provider=CASE WHEN movie_releases.status='verified' THEN movie_releases.metadata_provider ELSE COALESCE(excluded.metadata_provider, movie_releases.metadata_provider) END,
+      metadata_event_code=CASE WHEN movie_releases.status='verified' THEN movie_releases.metadata_event_code ELSE COALESCE(excluded.metadata_event_code, movie_releases.metadata_event_code) END,
+      metadata_movie_url=CASE WHEN movie_releases.status='verified' THEN movie_releases.metadata_movie_url ELSE COALESCE(excluded.metadata_movie_url, movie_releases.metadata_movie_url) END,
+      first_tracked_at=MIN(movie_releases.first_tracked_at, excluded.first_tracked_at),
+      first_tracked_date=MIN(movie_releases.first_tracked_date, excluded.first_tracked_date),
+      release_date=CASE WHEN movie_releases.status='verified' THEN movie_releases.release_date ELSE COALESCE(excluded.release_date, movie_releases.release_date) END,
+      source=CASE WHEN movie_releases.status='verified' THEN movie_releases.source ELSE COALESCE(excluded.source, movie_releases.source) END,
+      status=CASE WHEN movie_releases.status='verified' THEN 'verified' ELSE excluded.status END,
+      verified_at=CASE WHEN movie_releases.status='verified' THEN movie_releases.verified_at ELSE excluded.verified_at END,
+      updated_at=excluded.updated_at`).bind(
+        movieKey, show.movieTitle, eventCode,
+        provider, metadataCode, show.movieMetadataUrl || null,
+        show.startAt, show.showDate, releaseDate, releaseDate ? provider : null,
+        releaseDate ? "verified" : "pending", releaseDate ? now : null, now, now
+      ));
+  }
+  if (releaseStatements.length) await db.batch(releaseStatements);
   // Replaced sessions must not expire later as capture failures. The current
   // schedule row owns the slot; an unattempted obsolete job has no data worth
   // retaining and must not create a false failure or notification.

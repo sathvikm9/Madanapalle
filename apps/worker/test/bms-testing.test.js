@@ -23,6 +23,7 @@ import {
   parseBmsTheatreSchedule,
   parseDistrictSeatCategories,
   parseDistrictTheatreSchedule,
+  parseBmsReleaseDateText,
   serverCaptureWindow,
   validateServiceCapture
 } from "../src/bms-testing.js";
@@ -402,7 +403,10 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
         meta: { cinema: { id: 4903 } },
         arrangedSessions: [{
           entityName: "O.M: Operation Mole",
-          data: { name: "O.M: Operation Mole", contentId: 225928, lang: "Telugu", formatGroupIds: ["wtxilzqzsr"] },
+          data: {
+            name: "O.M: Operation Mole", contentId: 225928, lang: "Telugu", formatGroupIds: ["wtxilzqzsr"],
+            releaseDate: "2026-11-28", entityUrl: "/o-m-operation-mole-movie-tickets-in--MV225928"
+          },
           sessions: [{
             sid: "35453__1795843800__753__2326006", cid: 4903, mid: "OBAVDF", fid: "WTxilZqZsr",
             showTime: "2026-11-28T05:30", closeTime: "2026-11-28T05:45",
@@ -426,10 +430,19 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
   assert.equal(shows[0].startAt, "2026-11-28T05:30:00.000Z");
   assert.equal(shows[0].cutoffAt, "2026-11-28T05:45:00.000Z");
   assert.equal(shows[0].finalCaptureAt, "2026-11-28T05:44:30.000Z");
+  assert.equal(shows[0].releaseDate, "2026-11-28");
+  assert.equal(shows[0].movieMetadataProvider, "district");
+  assert.equal(shows[0].movieMetadataEventCode, "MV225928");
+  assert.equal(shows[0].movieMetadataUrl, "https://www.district.in/o-m-operation-mole-movie-tickets-in--MV225928");
   assert.match(shows[0].providerUrl, /^https:\/\/www\.district\.in\/movies\/seat-layout\/wtxilzqzsr\?/);
   assert.match(shows[0].providerUrl, /encsessionid=4903-35453__1795843800__753__2326006-obavdf-wtxilzqzsr/);
   assert.deepEqual(shows[0].categories.map((item) => item.listPricePaise), [10_500, 8_400]);
 
+});
+
+test("BookMyShow movie-page copy yields an official release date", () => {
+  assert.equal(parseBmsReleaseDateText("2h 41m • UA16+ • 11 Dec, 2026"), "2026-12-11");
+  assert.equal(parseBmsReleaseDateText("No release date here"), null);
 });
 
 test("District seat parser counts Sai Chitra unavailable seats and rejects partial maps", () => {

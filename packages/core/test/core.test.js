@@ -62,6 +62,12 @@ test("treats a movie first tracked before 6 PM IST as Day 1", () => {
   assert.equal(movieRunForDate(release.firstShowAt, "2026-08-28").weekLabel, "2nd Week");
 });
 
+test("does not turn a missing first show into the Unix epoch", () => {
+  assert.equal(movieReleaseSchedule(null), null);
+  assert.equal(movieReleaseSchedule(""), null);
+  assert.equal(movieRunForDate(null, "2026-12-11"), null);
+});
+
 test("uses BookMyShow release date instead of treating a release-day evening show as premieres", () => {
   const firstShowAt = "2026-09-25T12:30:00.000Z"; // 6 PM in India.
   const run = movieRunForDate(firstShowAt, "2026-09-25", { releaseDate: "2026-09-25" });

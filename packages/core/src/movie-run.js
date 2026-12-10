@@ -79,6 +79,10 @@ export function ordinal(value) {
 }
 
 export function movieReleaseSchedule(firstShowAt, officialReleaseDate = null, officialReleaseSource = "bookmyshow") {
+  // `new Date(null)` is the Unix epoch, not an invalid date. A missing lookup
+  // must stay missing; otherwise a newly discovered movie is reported as being
+  // thousands of days into its run.
+  if (firstShowAt == null || String(firstShowAt).trim() === "") return null;
   const firstShow = new Date(firstShowAt);
   if (!Number.isFinite(firstShow.getTime())) return null;
 
