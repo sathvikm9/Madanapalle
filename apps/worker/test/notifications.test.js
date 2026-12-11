@@ -30,6 +30,15 @@ test("booking-opening alerts clearly distinguish dates, movies, and added shows"
     title: "Chandramukhi bookings opened",
     body: "ASR · 2026-12-12 · 6:00 PM"
   });
+  assert.deepEqual(bookingOpeningMessage({
+    kind: "schedule_changed",
+    showDate: "2026-12-12",
+    removed: [{ movieTitle: "Old Movie", showTime: "6:00 PM" }],
+    next: [{ movieTitle: "New Movie", showTimes: ["6:30 PM"] }]
+  }, "ASR"), {
+    title: "ASR schedule changed",
+    body: "2026-12-12 · 6:00 PM Old Movie → 6:30 PM New Movie"
+  });
 });
 
 function statementDb({ first = null } = {}) {

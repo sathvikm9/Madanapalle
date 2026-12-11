@@ -411,6 +411,18 @@ export function bookingOpeningMessage(payload = {}, venueLabel = "Theatre") {
       body: summary || "A new booking date is now available."
     };
   }
+  if (payload.kind === "schedule_changed") {
+    const before = Array.isArray(payload.removed) ? payload.removed.slice(0, 2).map((show) =>
+      `${show.showTime || ""} ${show.movieTitle || "Movie"}`.trim()
+    ).join(", ") : "Previous schedule";
+    const after = Array.isArray(payload.next) ? payload.next.slice(0, 2).flatMap((movie) =>
+      (movie.showTimes || []).slice(0, 2).map((time) => `${time} ${movie.movieTitle || "Movie"}`)
+    ).join(", ") : "Updated schedule";
+    return {
+      title: `${venue} schedule changed`,
+      body: `${date} · ${before} → ${after}`
+    };
+  }
   const times = Array.isArray(payload.showTimes) ? payload.showTimes.join(", ") : "";
   if (payload.kind === "new_shows") {
     return {

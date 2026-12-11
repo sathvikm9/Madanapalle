@@ -17,6 +17,7 @@ import {
   bmsDiscoveryIsActionable,
   bmsBookingAlertsEnabled,
   bmsTestingEnabled,
+  bookingWatchPlan,
   bookingWatchTargetDates,
   captureClusterReadyAt,
   classifyBookingOpenings,
@@ -80,8 +81,7 @@ test("automatic BMS testing remains explicitly disabled by default", () => {
 });
 
 test("booking alerts watch only BMS theatres and remain separately gated", () => {
-  assert.deepEqual(BMS_BOOKING_WATCH_VENUE_CODES, ["RTDM", "ASRM", "SKMD", "MSDR", "SUTD"]);
-  assert.equal(BMS_BOOKING_WATCH_VENUE_CODES.includes("SCM"), false);
+  assert.deepEqual(BMS_BOOKING_WATCH_VENUE_CODES, ["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
   assert.equal(BOOKING_WATCH_INTERVAL_MS, 90 * 60_000);
   assert.equal(BOOKING_WATCH_BROWSER_BUDGET_MS, 8 * 60_000);
   const env = {
@@ -91,6 +91,18 @@ test("booking alerts watch only BMS theatres and remain separately gated", () =>
   };
   assert.equal(bmsBookingAlertsEnabled(env), false);
   assert.equal(bmsBookingAlertsEnabled({ ...env, BMS_BOOKING_ALERTS_ENABLED: "true" }), true);
+});
+
+test("booking watcher always checks the frontier and rotates older future dates", () => {
+  assert.deepEqual(bookingWatchPlan("2026-12-11", []), ["2026-12-12"]);
+  assert.deepEqual(bookingWatchPlan("2026-12-11", ["2026-12-16", "2026-12-17"], {
+    "2026-12-16": "2026-12-11T05:00:00.000Z",
+    "2026-12-17": "2026-12-11T04:00:00.000Z"
+  }), ["2026-12-17", "2026-12-18"]);
+  assert.deepEqual(bookingWatchPlan("2026-12-11", ["2026-12-16", "2026-12-17"], {
+    "2026-12-16": "2026-12-11T03:00:00.000Z",
+    "2026-12-17": "2026-12-11T04:00:00.000Z"
+  }), ["2026-12-16", "2026-12-18"]);
 });
 
 test("booking watcher follows the latest known date and probes one unopened frontier date", () => {
@@ -119,6 +131,16 @@ test("booking watcher baselines silently and detects dates, movies, and added sh
   );
   assert.deepEqual(changed.openings.map((opening) => opening.kind), ["new_shows", "new_movie"]);
   assert.deepEqual(changed.openings[0].showTimes, ["2:30 PM"]);
+
+  const replaced = classifyBookingOpenings(
+    [{ eventCode: "ET1", movieTitle: "Old Movie", showTimes: ["6:00 PM"] }],
+    [{ eventCode: "ET2", movieTitle: "New Movie", showTimeLabel: "6:30 PM" }]
+  );
+  assert.equal(replaced.openings.length, 1);
+  assert.equal(replaced.openings[0].kind, "schedule_changed");
+  assert.deepEqual(replaced.openings[0].removed, [
+    { eventCode: "ET1", movieTitle: "Old Movie", showTime: "6:00 PM" }
+  ]);
 });
 
 test("server discovery refreshes before a pending show without excessive polling", () => {

@@ -25,7 +25,7 @@ const MINI_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 5_000;
 const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 30_000;
 const DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 10_000;
 export const BMS_TESTING_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
-export const BMS_BOOKING_WATCH_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD"]);
+export const BMS_BOOKING_WATCH_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
 const VENUE_SET = new Set(BMS_TESTING_VENUE_CODES);
 
 export class BmsUpstreamError extends Error {
@@ -59,6 +59,20 @@ export function bookingWatchTargetDates(today, latestKnownDate = null) {
   return [...new Set(latest ? [latest, addIndiaDays(latest, 1)] : [tomorrow])];
 }
 
+export function bookingWatchPlan(today, knownDates = [], lastSeenByDate = {}) {
+  const tomorrow = addIndiaDays(today, 1);
+  const futureDates = [...new Set(knownDates.map(String).filter((date) => date >= tomorrow))].sort();
+  if (!futureDates.length) return [tomorrow];
+  const frontier = addIndiaDays(futureDates.at(-1), 1);
+  const audit = [...futureDates].sort((left, right) => {
+    const leftSeen = String(lastSeenByDate[left] || "");
+    const rightSeen = String(lastSeenByDate[right] || "");
+    if (leftSeen !== rightSeen) return leftSeen.localeCompare(rightSeen);
+    return left.localeCompare(right);
+  })[0];
+  return [...new Set([audit, frontier])];
+}
+
 function bookingWatchEvents(shows = []) {
   const events = new Map();
   for (const show of shows) {
@@ -82,6 +96,21 @@ export function classifyBookingOpenings(previousEvents, nextShows = []) {
   if (!previousEvents.length && nextEvents.length) {
     openings.push({ kind: "new_date", movies: nextEvents });
     return { baseline: false, events: nextEvents, openings };
+  }
+  const nextSlots = new Set(nextEvents.flatMap((event) =>
+    event.showTimes.map((time) => `${event.eventCode}\u0000${time}`)
+  ));
+  const removedSlots = previousEvents.flatMap((event) =>
+    (Array.isArray(event.showTimes) ? event.showTimes : [])
+      .filter((time) => !nextSlots.has(`${String(event.eventCode || "").toUpperCase()}\u0000${time}`))
+      .map((time) => ({ eventCode: event.eventCode, movieTitle: event.movieTitle, showTime: time }))
+  );
+  if (removedSlots.length && nextEvents.length) {
+    return {
+      baseline: false,
+      events: nextEvents,
+      openings: [{ kind: "schedule_changed", removed: removedSlots, previous: previousEvents, next: nextEvents }]
+    };
   }
   for (const event of nextEvents) {
     const existing = previous.get(event.eventCode);
@@ -1413,7 +1442,11 @@ async function discoverOne(env, showDate, now, options) {
   const started = new Date().toISOString();
   try {
     const shows = await discoverVenueFromService(env, venue.venueCode, showDate, now, options);
-    const count = await saveDiscovery(env.DB, venue, showDate, shows, now);
+    const watched = bmsBookingAlertsEnabled(env) && BMS_BOOKING_WATCH_VENUE_CODES.includes(venue.venueCode);
+    const watchResult = watched
+      ? await saveBookingWatchResult(env, { venueCode: venue.venueCode, showDate, silentBaseline: true }, shows, now)
+      : null;
+    const count = watched ? shows.length : await saveDiscovery(env.DB, venue, showDate, shows, now);
     const finished = new Date().toISOString();
     const nextAttemptAt = nextBmsDiscoveryAt(shows, finished);
     await env.DB.prepare(`UPDATE bms_testing_discovery_state SET lease_expires_at=NULL, last_status='succeeded',
@@ -1422,7 +1455,13 @@ async function discoverOne(env, showDate, now, options) {
     await logRun(env.DB, {
       type: "discovery", venue: venue.venueCode, date: showDate, status: "succeeded",
       started, finished,
-      details: { shows: count, durationMs: elapsedMs(started, finished), nextAttemptAt, transport: env.BROWSER ? "cloudflare_browser" : "direct_http" }
+      details: {
+        shows: count,
+        bookingOpenings: Number(watchResult?.openings || 0),
+        durationMs: elapsedMs(started, finished),
+        nextAttemptAt,
+        transport: env.BROWSER ? "cloudflare_browser" : "direct_http"
+      }
     });
     return { venueCode: venue.venueCode, status: "succeeded", shows: count, nextAttemptAt };
   } catch (error) {
@@ -1487,19 +1526,49 @@ async function bookingWatchBrowserUsageMs(db, now) {
 
 async function bookingWatchTargets(db, today) {
   const placeholders = BMS_BOOKING_WATCH_VENUE_CODES.map(() => "?").join(",");
-  const result = await db.prepare(`SELECT venue_code, MAX(show_date) AS latest_date
+  const knownResult = await db.prepare(`SELECT DISTINCT venue_code, show_date
     FROM bms_testing_shows WHERE venue_code IN (${placeholders}) AND show_date>? AND is_current=1
-    GROUP BY venue_code`).bind(...BMS_BOOKING_WATCH_VENUE_CODES, today).all();
-  const latest = new Map((result.results || []).map((row) => [row.venue_code, row.latest_date]));
-  return BMS_BOOKING_WATCH_VENUE_CODES.flatMap((venueCode) =>
-    bookingWatchTargetDates(today, latest.get(venueCode)).map((showDate) => ({ venueCode, showDate }))
-  );
+    ORDER BY venue_code, show_date`).bind(...BMS_BOOKING_WATCH_VENUE_CODES, today).all();
+  const observationResult = await db.prepare(`SELECT venue_code, show_date, last_seen_at
+    FROM bms_booking_watch_observations WHERE venue_code IN (${placeholders}) AND show_date>?
+    ORDER BY venue_code, show_date`).bind(...BMS_BOOKING_WATCH_VENUE_CODES, today).all();
+  const known = new Map();
+  const observations = new Map();
+  for (const venueCode of BMS_BOOKING_WATCH_VENUE_CODES) {
+    known.set(venueCode, []);
+    observations.set(venueCode, new Map());
+  }
+  for (const row of knownResult.results || []) known.get(row.venue_code)?.push(row.show_date);
+  for (const row of observationResult.results || []) {
+    observations.get(row.venue_code)?.set(row.show_date, row.last_seen_at);
+  }
+  return BMS_BOOKING_WATCH_VENUE_CODES.flatMap((venueCode) => {
+    const observed = observations.get(venueCode);
+    const plan = bookingWatchPlan(today, known.get(venueCode), Object.fromEntries(observed));
+    return plan.map((showDate) => ({
+      venueCode,
+      showDate,
+      silentBaseline: observed.size === 0
+    }));
+  });
+}
+
+function compactFingerprint(value) {
+  let hash = 2166136261;
+  for (const character of String(value || "")) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
 }
 
 function bookingOpeningKey(venueCode, showDate, opening) {
   const prefix = `booking-opened:${venueCode}:${showDate}`;
   if (opening.kind === "new_date") return `${prefix}:date`;
   if (opening.kind === "new_movie") return `${prefix}:movie:${opening.eventCode}`;
+  if (opening.kind === "schedule_changed") {
+    return `${prefix}:change:${compactFingerprint(JSON.stringify(opening.next))}`;
+  }
   return `${prefix}:shows:${opening.eventCode}:${opening.showTimes.join("-")}`;
 }
 
@@ -1515,6 +1584,17 @@ function bookingOpeningPayload(venue, showDate, opening) {
         movieTitle: movie.movieTitle,
         showTimes: movie.showTimes
       }))
+    };
+  }
+  if (opening.kind === "schedule_changed") {
+    return {
+      kind: opening.kind,
+      venueCode: venue.venueCode,
+      venueName: venue.shortName,
+      showDate,
+      removed: opening.removed,
+      previous: opening.previous,
+      next: opening.next
     };
   }
   return {
@@ -1542,7 +1622,7 @@ async function saveBookingWatchResult(env, target, shows, now) {
     return { baseline: false, openings: 0, events: previousEvents.length, retained: true };
   }
   const comparison = classifyBookingOpenings(
-    previousEvents,
+    previousEvents ?? (target.silentBaseline ? null : []),
     shows
   );
   if (shows.length) await saveDiscovery(env.DB, venue, target.showDate, shows, now);
@@ -1644,8 +1724,12 @@ async function runBookingWatch(env, nowDate, options = {}) {
   const finished = new Date().toISOString();
   const failed = results.filter((result) => result.status === "failed").length;
   const status = error ? "failed" : failed ? "partial" : "succeeded";
-  const nextAttemptAt = addMs(finished, status === "succeeded" ? BOOKING_WATCH_INTERVAL_MS : RATE_LIMIT_RETRY_MS);
   const openings = results.reduce((sum, result) => sum + Number(result.openings || 0), 0);
+  // Advance through a newly opened run of future dates quickly, then return
+  // to the low-cost normal cadence once the next unopened frontier is found.
+  const nextAttemptAt = addMs(finished, status !== "succeeded"
+    ? RATE_LIMIT_RETRY_MS
+    : openings ? 15 * 60_000 : BOOKING_WATCH_INTERVAL_MS);
   await env.DB.batch([
     env.DB.prepare(`UPDATE bms_booking_watch_state SET lease_expires_at=NULL, last_status=?, last_error=?,
       last_finished_at=?, next_attempt_at=?, updated_at=? WHERE id=1`)
