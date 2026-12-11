@@ -11,6 +11,8 @@ const DISTRICT_BASE = "https://www.district.in";
 // cost of polling all six Browser Rendering pages every few minutes.
 export const BMS_DISCOVERY_INTERVAL_MS = 6 * 60 * 60_000;
 export const BMS_DISCOVERY_PREFLIGHT_MS = 30 * 60_000;
+export const BOOKING_WATCH_INTERVAL_MS = 90 * 60_000;
+export const BOOKING_WATCH_BROWSER_BUDGET_MS = 8 * 60_000;
 const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
 const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
@@ -23,6 +25,7 @@ const MINI_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 5_000;
 const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 30_000;
 const DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 10_000;
 export const BMS_TESTING_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
+export const BMS_BOOKING_WATCH_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD"]);
 const VENUE_SET = new Set(BMS_TESTING_VENUE_CODES);
 
 export class BmsUpstreamError extends Error {
@@ -42,6 +45,56 @@ const elapsedMs = (started, finished) => Math.max(0, new Date(finished).getTime(
 const dateCode = (value) => String(value || "").replaceAll("-", "");
 const normalizedName = (value) => String(value || "").trim().replace(/\s+/g, " ").toUpperCase();
 const sleep = (ms) => ms ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+function addIndiaDays(value, days) {
+  const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) throw new TypeError("Invalid India calendar date");
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return date.toISOString().slice(0, 10);
+}
+
+export function bookingWatchTargetDates(today, latestKnownDate = null) {
+  const tomorrow = addIndiaDays(today, 1);
+  const latest = String(latestKnownDate || "") >= tomorrow ? String(latestKnownDate) : null;
+  return [...new Set(latest ? [latest, addIndiaDays(latest, 1)] : [tomorrow])];
+}
+
+function bookingWatchEvents(shows = []) {
+  const events = new Map();
+  for (const show of shows) {
+    const eventCode = String(show.eventCode || show.event_code || "").trim().toUpperCase();
+    const movieTitle = String(show.movieTitle || show.movie_title || "Untitled movie").trim();
+    if (!eventCode) continue;
+    if (!events.has(eventCode)) events.set(eventCode, { eventCode, movieTitle, showTimes: [] });
+    const showTime = String(show.showTimeLabel || show.show_time_label || "").trim();
+    if (showTime && !events.get(eventCode).showTimes.includes(showTime)) events.get(eventCode).showTimes.push(showTime);
+  }
+  return [...events.values()]
+    .map((event) => ({ ...event, showTimes: event.showTimes.sort() }))
+    .sort((left, right) => left.eventCode.localeCompare(right.eventCode));
+}
+
+export function classifyBookingOpenings(previousEvents, nextShows = []) {
+  const nextEvents = bookingWatchEvents(nextShows);
+  if (!Array.isArray(previousEvents)) return { baseline: true, events: nextEvents, openings: [] };
+  const previous = new Map(previousEvents.map((event) => [String(event.eventCode || "").toUpperCase(), event]));
+  const openings = [];
+  if (!previousEvents.length && nextEvents.length) {
+    openings.push({ kind: "new_date", movies: nextEvents });
+    return { baseline: false, events: nextEvents, openings };
+  }
+  for (const event of nextEvents) {
+    const existing = previous.get(event.eventCode);
+    if (!existing) {
+      openings.push({ kind: "new_movie", ...event });
+      continue;
+    }
+    const knownTimes = new Set(Array.isArray(existing.showTimes) ? existing.showTimes : []);
+    const addedTimes = event.showTimes.filter((time) => !knownTimes.has(time));
+    if (addedTimes.length) openings.push({ kind: "new_shows", ...event, showTimes: addedTimes });
+  }
+  return { baseline: false, events: nextEvents, openings };
+}
 
 function providerReleaseDate(...values) {
   for (const value of values.flat()) {
@@ -201,6 +254,10 @@ export function bmsTestingEnabled(env) {
   } catch {
     return false;
   }
+}
+
+export function bmsBookingAlertsEnabled(env) {
+  return bmsTestingEnabled(env) && String(env.BMS_BOOKING_ALERTS_ENABLED || "").toLowerCase() === "true";
 }
 
 function internalCaptureService(env) {
@@ -493,7 +550,7 @@ async function gotoInBrowser(page, url, stage) {
   return html;
 }
 
-async function withBmsBrowser(env, task, sharedBrowser = null) {
+async function withBmsBrowser(env, task, sharedBrowser = null, options = {}) {
   if (!env.BROWSER) throw new BmsUpstreamError("Cloudflare Browser Rendering is not configured", {
     code: "browser_not_configured",
     stage: "browser_configuration"
@@ -504,7 +561,7 @@ async function withBmsBrowser(env, task, sharedBrowser = null) {
     page = await browser.newPage();
     await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
     await page.setExtraHTTPHeaders({ "accept-language": "en-IN,en;q=0.9" });
-    await gotoInBrowser(page, BMS_HOME, "Madanapalle browser warm-up");
+    if (!options.skipWarmup) await gotoInBrowser(page, BMS_HOME, "Madanapalle browser warm-up");
     return await task(page);
   } catch (error) {
     if (error instanceof BmsUpstreamError) throw error;
@@ -546,7 +603,14 @@ async function fetchBmsTheatreScheduleBrowser(env, venue, showDate, options = {}
   const url = `${BMS_BASE}/cinemas/mdnp/${venue.slug}/buytickets/${venue.venueCode}/${dateCode(showDate)}`;
   return withBmsBrowser(env, async (page) => {
     const html = await gotoInBrowser(page, url, `${venue.shortName} schedule request`);
-    const shows = parseBmsTheatreSchedule(html, venue, showDate, options.now || new Date());
+    let shows;
+    try {
+      shows = parseBmsTheatreSchedule(html, venue, showDate, options.now || new Date());
+    } catch (error) {
+      if (options.allowMissingSchedule && error?.code === "schedule_missing") return [];
+      throw error;
+    }
+    if (options.skipReleaseMetadata) return shows;
     const eventCodes = [...new Set(shows.map((show) => show.eventCode))];
     const eventUrls = await page.evaluate((codes) => Object.fromEntries(codes.map((code) => {
       const href = Array.from(document.querySelectorAll("a[href]")).find((link) =>
@@ -583,7 +647,7 @@ async function fetchBmsTheatreScheduleBrowser(env, venue, showDate, options = {}
       }
     }
     return shows;
-  }, options.browser);
+  }, options.browser, options);
 }
 
 async function fetchDistrictTheatreScheduleBrowser(env, venue, showDate, options = {}) {
@@ -593,7 +657,12 @@ async function fetchDistrictTheatreScheduleBrowser(env, venue, showDate, options
     const response = await page.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 20_000 });
     const html = await page.content();
     assertBrowserPage(html, response?.status(), `${venue.shortName} schedule request`, "District");
-    return parseDistrictTheatreSchedule(html, venue, showDate, options.now || new Date());
+    try {
+      return parseDistrictTheatreSchedule(html, venue, showDate, options.now || new Date());
+    } catch (error) {
+      if (options.allowMissingSchedule && error?.code === "schedule_missing") return [];
+      throw error;
+    }
   }, options.browser);
 }
 
@@ -1378,6 +1447,219 @@ async function discoverOne(env, showDate, now, options) {
   }
 }
 
+async function claimBookingWatch(db, now) {
+  await db.prepare(`INSERT OR IGNORE INTO bms_booking_watch_state
+    (id, next_attempt_at, updated_at) VALUES (1, ?, ?)`)
+    .bind(now, now).run();
+  const row = await db.prepare(`SELECT * FROM bms_booking_watch_state
+    WHERE id=1 AND next_attempt_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)`)
+    .bind(now, now).first();
+  if (!row) return null;
+  const changed = await db.prepare(`UPDATE bms_booking_watch_state SET
+    lease_expires_at=?, last_status='running', last_started_at=?, updated_at=?
+    WHERE id=1 AND next_attempt_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)`)
+    .bind(addMs(now, 5 * 60_000), now, now, now, now).run();
+  return Number(changed.meta?.changes || 0) ? row : null;
+}
+
+async function bookingWatchBrowserUsageMs(db, now) {
+  const current = new Date(now);
+  const start = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), current.getUTCDate())).toISOString();
+  const end = addMs(start, 24 * 60 * 60_000);
+  const result = await db.prepare(`WITH
+    discovery AS (
+      SELECT COALESCE(SUM(CAST(COALESCE(json_extract(details_json, '$.durationMs'), 0) AS INTEGER)), 0) AS ms
+      FROM bms_testing_runs WHERE run_type='discovery' AND started_at>=? AND started_at<?
+    ),
+    capture_clusters AS (
+      SELECT started_at, MAX(CAST(COALESCE(json_extract(details_json, '$.durationMs'), 0) AS INTEGER)) AS ms
+      FROM bms_testing_runs WHERE run_type='capture' AND started_at>=? AND started_at<? GROUP BY started_at
+    ),
+    captures AS (SELECT COALESCE(SUM(ms), 0) AS ms FROM capture_clusters),
+    watches AS (
+      SELECT COALESCE(SUM(duration_ms), 0) AS ms FROM bms_booking_watch_runs
+      WHERE started_at>=? AND started_at<?
+    )
+    SELECT discovery.ms + captures.ms + watches.ms AS used_ms FROM discovery, captures, watches`)
+    .bind(start, end, start, end, start, end).first();
+  return Number(result?.used_ms || 0);
+}
+
+async function bookingWatchTargets(db, today) {
+  const placeholders = BMS_BOOKING_WATCH_VENUE_CODES.map(() => "?").join(",");
+  const result = await db.prepare(`SELECT venue_code, MAX(show_date) AS latest_date
+    FROM bms_testing_shows WHERE venue_code IN (${placeholders}) AND show_date>? AND is_current=1
+    GROUP BY venue_code`).bind(...BMS_BOOKING_WATCH_VENUE_CODES, today).all();
+  const latest = new Map((result.results || []).map((row) => [row.venue_code, row.latest_date]));
+  return BMS_BOOKING_WATCH_VENUE_CODES.flatMap((venueCode) =>
+    bookingWatchTargetDates(today, latest.get(venueCode)).map((showDate) => ({ venueCode, showDate }))
+  );
+}
+
+function bookingOpeningKey(venueCode, showDate, opening) {
+  const prefix = `booking-opened:${venueCode}:${showDate}`;
+  if (opening.kind === "new_date") return `${prefix}:date`;
+  if (opening.kind === "new_movie") return `${prefix}:movie:${opening.eventCode}`;
+  return `${prefix}:shows:${opening.eventCode}:${opening.showTimes.join("-")}`;
+}
+
+function bookingOpeningPayload(venue, showDate, opening) {
+  if (opening.kind === "new_date") {
+    return {
+      kind: opening.kind,
+      venueCode: venue.venueCode,
+      venueName: venue.shortName,
+      showDate,
+      movies: opening.movies.map((movie) => ({
+        eventCode: movie.eventCode,
+        movieTitle: movie.movieTitle,
+        showTimes: movie.showTimes
+      }))
+    };
+  }
+  return {
+    kind: opening.kind,
+    venueCode: venue.venueCode,
+    venueName: venue.shortName,
+    showDate,
+    eventCode: opening.eventCode,
+    movieTitle: opening.movieTitle,
+    showTimes: opening.showTimes
+  };
+}
+
+async function saveBookingWatchResult(env, target, shows, now) {
+  const venue = venueForCode(target.venueCode);
+  const previous = await env.DB.prepare(`SELECT events_json FROM bms_booking_watch_observations
+    WHERE venue_code=? AND show_date=?`).bind(target.venueCode, target.showDate).first();
+  const previousEvents = previous ? jsonValue(previous.events_json, []) : null;
+  // Never let one transient empty provider response erase a known future
+  // schedule. Retaining the last positive observation prevents a false
+  // "bookings opened" alert when the same page returns on the next scan.
+  if (!shows.length && Array.isArray(previousEvents) && previousEvents.length) {
+    await env.DB.prepare(`UPDATE bms_booking_watch_observations SET last_seen_at=?, updated_at=?
+      WHERE venue_code=? AND show_date=?`).bind(now, now, target.venueCode, target.showDate).run();
+    return { baseline: false, openings: 0, events: previousEvents.length, retained: true };
+  }
+  const comparison = classifyBookingOpenings(
+    previousEvents,
+    shows
+  );
+  if (shows.length) await saveDiscovery(env.DB, venue, target.showDate, shows, now);
+  const fingerprint = JSON.stringify(comparison.events);
+  const statements = [
+    env.DB.prepare(`INSERT INTO bms_booking_watch_observations
+      (venue_code, show_date, events_json, fingerprint, show_count, first_seen_at, last_seen_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(venue_code, show_date) DO UPDATE SET
+        events_json=excluded.events_json, fingerprint=excluded.fingerprint,
+        show_count=excluded.show_count, last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at`)
+      .bind(target.venueCode, target.showDate, fingerprint, fingerprint, shows.length, now, now, now)
+  ];
+  for (const opening of comparison.openings) {
+    const payload = bookingOpeningPayload(venue, target.showDate, opening);
+    statements.push(env.DB.prepare(`INSERT OR IGNORE INTO notification_events
+      (event_key, event_type, show_date, venue_code, payload_json, due_at, status, created_at)
+      VALUES (?, 'booking_opened', ?, ?, ?, ?, 'pending', ?)`)
+      .bind(bookingOpeningKey(target.venueCode, target.showDate, opening), target.showDate,
+        target.venueCode, JSON.stringify(payload), now, now));
+  }
+  await env.DB.batch(statements);
+  return { baseline: comparison.baseline, openings: comparison.openings.length, events: comparison.events.length };
+}
+
+async function warmBookingWatchBrowser(browser) {
+  const page = await browser.newPage();
+  try {
+    await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+    await page.setExtraHTTPHeaders({ "accept-language": "en-IN,en;q=0.9" });
+    await gotoInBrowser(page, BMS_HOME, "booking-alert browser warm-up");
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+async function scanBookingWatch(env, now, options = {}) {
+  const today = indiaDate(new Date(now));
+  const targets = await bookingWatchTargets(env.DB, today);
+  const grouped = new Map();
+  for (const target of targets) {
+    if (!grouped.has(target.showDate)) grouped.set(target.showDate, []);
+    grouped.get(target.showDate).push(target);
+  }
+  const browser = await launchBmsBrowser(env);
+  const results = [];
+  try {
+    await warmBookingWatchBrowser(browser);
+    for (const dateTargets of grouped.values()) {
+      const round = await Promise.all(dateTargets.map(async (target) => {
+        try {
+          const shows = await discoverVenueFromService(env, target.venueCode, target.showDate, now, {
+            ...options,
+            browser,
+            skipWarmup: true,
+            skipReleaseMetadata: true,
+            allowMissingSchedule: true
+          });
+          const saved = await saveBookingWatchResult(env, target, shows, now);
+          return { ...target, status: "succeeded", shows: shows.length, ...saved };
+        } catch (error) {
+          return {
+            ...target,
+            status: "failed",
+            error: String(error?.message || error),
+            errorCode: error?.code || "booking_watch_failed"
+          };
+        }
+      }));
+      results.push(...round);
+    }
+  } finally {
+    await browser.close();
+  }
+  return results;
+}
+
+async function runBookingWatch(env, nowDate, options = {}) {
+  if (!bmsBookingAlertsEnabled(env) || !env.BROWSER) return null;
+  const now = nowDate.toISOString();
+  const state = await claimBookingWatch(env.DB, now);
+  if (!state) return null;
+  const usedMs = await bookingWatchBrowserUsageMs(env.DB, nowDate);
+  if (usedMs >= BOOKING_WATCH_BROWSER_BUDGET_MS) {
+    const nextAttemptAt = addMs(now, BOOKING_WATCH_INTERVAL_MS);
+    await env.DB.prepare(`UPDATE bms_booking_watch_state SET lease_expires_at=NULL,
+      last_status='budget_skipped', last_error=?, last_finished_at=?, next_attempt_at=?, updated_at=? WHERE id=1`)
+      .bind(`Daily browser guard reached at ${usedMs} ms`, now, nextAttemptAt, now).run();
+    return { status: "budget_skipped", usedMs, nextAttemptAt };
+  }
+  const started = new Date().toISOString();
+  let results = [];
+  let error = null;
+  try {
+    results = await scanBookingWatch(env, now, options);
+  } catch (caught) {
+    error = caught;
+  }
+  const finished = new Date().toISOString();
+  const failed = results.filter((result) => result.status === "failed").length;
+  const status = error ? "failed" : failed ? "partial" : "succeeded";
+  const nextAttemptAt = addMs(finished, status === "succeeded" ? BOOKING_WATCH_INTERVAL_MS : RATE_LIMIT_RETRY_MS);
+  const openings = results.reduce((sum, result) => sum + Number(result.openings || 0), 0);
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE bms_booking_watch_state SET lease_expires_at=NULL, last_status=?, last_error=?,
+      last_finished_at=?, next_attempt_at=?, updated_at=? WHERE id=1`)
+      .bind(status, error ? String(error.message || error) : failed ? `${failed} target scans failed` : null,
+        finished, nextAttemptAt, finished),
+    env.DB.prepare(`INSERT INTO bms_booking_watch_runs
+      (status, started_at, finished_at, duration_ms, target_count, successful_targets, openings, error, details_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(status, started, finished, elapsedMs(started, finished), results.length,
+        results.length - failed, openings, error ? String(error.message || error) : null, JSON.stringify({ usedMs, results }))
+  ]);
+  return { status, openings, failed, targets: results.length, nextAttemptAt };
+}
+
 async function enqueueServerFinalizedEvent(db, job, timestamp) {
   if (job.job_phase !== "final") return;
   await db.prepare(`INSERT OR IGNORE INTO notification_events (
@@ -1565,7 +1847,7 @@ async function runCaptures(env, nowDate, options) {
 }
 
 export async function runBmsTestingScheduler(env, options = {}) {
-  if (!bmsTestingEnabled(env)) return { enabled: false, discovery: null, captures: [] };
+  if (!bmsTestingEnabled(env)) return { enabled: false, discovery: null, captures: [], bookingWatch: null };
   const now = options.now || new Date();
   const showDate = indiaDate(now);
   await ensureStates(env.DB, showDate, now.toISOString());
@@ -1574,7 +1856,8 @@ export async function runBmsTestingScheduler(env, options = {}) {
   // routine discovery launch from consuming the Free-plan launch slot or
   // browser minutes immediately before the one-minute capture window.
   const discovery = captures.length ? null : await discoverOne(env, showDate, now.toISOString(), options);
-  return { enabled: true, showDate, discovery, captures };
+  const bookingWatch = captures.length || discovery ? null : await runBookingWatch(env, now, options);
+  return { enabled: true, showDate, discovery, captures, bookingWatch };
 }
 
 function snapshot(row, prefix) {

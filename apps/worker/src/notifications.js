@@ -400,6 +400,57 @@ function scheduleDeliveryStatements(db, env, subscriptions, event, now) {
   return statements;
 }
 
+export function bookingOpeningMessage(payload = {}, venueLabel = "Theatre") {
+  const venue = payload.venueName || venueLabel;
+  const date = payload.showDate || "a new date";
+  if (payload.kind === "new_date") {
+    const movies = Array.isArray(payload.movies) ? payload.movies : [];
+    const summary = movies.slice(0, 3).map((movie) => movie.movieTitle).filter(Boolean).join(", ");
+    return {
+      title: `${venue} opened ${date} bookings`,
+      body: summary || "A new booking date is now available."
+    };
+  }
+  const times = Array.isArray(payload.showTimes) ? payload.showTimes.join(", ") : "";
+  if (payload.kind === "new_shows") {
+    return {
+      title: `${venue} added new shows`,
+      body: `${payload.movieTitle || "Movie"} · ${date}${times ? ` · ${times}` : ""}`
+    };
+  }
+  return {
+    title: `${payload.movieTitle || "New movie"} bookings opened`,
+    body: `${venue} · ${date}${times ? ` · ${times}` : ""}`
+  };
+}
+
+function bookingOpeningDeliveryStatements(db, env, subscriptions, event, now) {
+  const payload = parseJson(event.payload_json, {});
+  const venueCode = event.venue_code || payload.venueCode;
+  const venue = venueForCode(venueCode)?.shortName || venueCode;
+  const message = bookingOpeningMessage(payload, venue);
+  const statements = [];
+  for (const subscription of subscriptions) {
+    const preferences = subscriptionPreferences(subscription);
+    if (!preferences.types.includes("schedule_changes") || !preferences.venues.includes(venueCode)) continue;
+    statements.push(deliveryStatement(
+      db,
+      env,
+      subscription.id,
+      event.event_key,
+      "schedule_changes",
+      {
+        ...message,
+        tag: event.event_key,
+        url: deepLink(event.show_date, preferences.venues)
+      },
+      now.toISOString(),
+      now
+    ));
+  }
+  return statements;
+}
+
 function captureAlertDeliveryStatements(db, env, subscriptions, event, now) {
   const payload = parseJson(event.payload_json, {});
   const venueCode = event.venue_code || payload.venueCode;
@@ -503,6 +554,9 @@ export async function processNotificationEvents(db, env, now = new Date()) {
   }
   for (const event of events.filter((candidate) => candidate.event_type === "schedule_change")) {
     statements.push(...scheduleDeliveryStatements(db, env, subscriptions, event, now));
+  }
+  for (const event of events.filter((candidate) => candidate.event_type === "booking_opened")) {
+    statements.push(...bookingOpeningDeliveryStatements(db, env, subscriptions, event, now));
   }
   for (const event of events.filter((candidate) => candidate.event_type === "capture_alert")) {
     if (await finalCaptureAlertIsProtected(db, event)) continue;

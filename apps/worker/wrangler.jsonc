@@ -13,6 +13,7 @@
     "CORS_ORIGINS": "http://localhost:5173,https://sathvikm9.github.io",
     "AI_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct",
     "BMS_TESTING_ENABLED": "true",
+    "BMS_BOOKING_ALERTS_ENABLED": "true",
     "BMS_CAPTURE_SERVICE_URL": "internal",
     "DAILY_DASHBOARD_SERVER_FIRST": "true",
     "DAILY_DASHBOARD_SERVER_FIRST_FROM": "2026-12-04",

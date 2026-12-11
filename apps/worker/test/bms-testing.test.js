@@ -5,15 +5,21 @@ import test from "node:test";
 import {
   BMS_DISCOVERY_INTERVAL_MS,
   BMS_DISCOVERY_PREFLIGHT_MS,
+  BMS_BOOKING_WATCH_VENUE_CODES,
   BMS_TESTING_VENUE_CODES,
+  BOOKING_WATCH_BROWSER_BUDGET_MS,
+  BOOKING_WATCH_INTERVAL_MS,
   activateDistrictSessionControl,
   bmsCaptureClaimHorizon,
   bmsCaptureClaimThrough,
   bmsCaptureReadyAt,
   bmsCaptureWaitMs,
   bmsDiscoveryIsActionable,
+  bmsBookingAlertsEnabled,
   bmsTestingEnabled,
+  bookingWatchTargetDates,
   captureClusterReadyAt,
+  classifyBookingOpenings,
   decryptBmsSeatLayout,
   executeCaptureCluster,
   fetchBmsTestingCapture,
@@ -71,6 +77,48 @@ test("automatic BMS testing remains explicitly disabled by default", () => {
   assert.equal(bmsTestingEnabled({ BMS_TESTING_ENABLED: "true", BMS_CAPTURE_SERVICE_URL: "http://capture.example", BMS_CAPTURE_SERVICE_TOKEN: KEY }), false);
   assert.equal(bmsTestingEnabled({ BMS_TESTING_ENABLED: "true", BMS_CAPTURE_SERVICE_URL: "internal" }), false);
   assert.equal(bmsTestingEnabled({ BMS_TESTING_ENABLED: "true", BMS_CAPTURE_SERVICE_URL: "internal", BMS_LAYOUT_KEY: KEY }), true);
+});
+
+test("booking alerts watch only BMS theatres and remain separately gated", () => {
+  assert.deepEqual(BMS_BOOKING_WATCH_VENUE_CODES, ["RTDM", "ASRM", "SKMD", "MSDR", "SUTD"]);
+  assert.equal(BMS_BOOKING_WATCH_VENUE_CODES.includes("SCM"), false);
+  assert.equal(BOOKING_WATCH_INTERVAL_MS, 90 * 60_000);
+  assert.equal(BOOKING_WATCH_BROWSER_BUDGET_MS, 8 * 60_000);
+  const env = {
+    BMS_TESTING_ENABLED: "true",
+    BMS_CAPTURE_SERVICE_URL: "internal",
+    BMS_LAYOUT_KEY: KEY
+  };
+  assert.equal(bmsBookingAlertsEnabled(env), false);
+  assert.equal(bmsBookingAlertsEnabled({ ...env, BMS_BOOKING_ALERTS_ENABLED: "true" }), true);
+});
+
+test("booking watcher follows the latest known date and probes one unopened frontier date", () => {
+  assert.deepEqual(bookingWatchTargetDates("2026-12-11"), ["2026-12-12"]);
+  assert.deepEqual(bookingWatchTargetDates("2026-12-11", "2026-12-15"), ["2026-12-15", "2026-12-16"]);
+  assert.deepEqual(bookingWatchTargetDates("2026-12-11", "2026-12-11"), ["2026-12-12"]);
+});
+
+test("booking watcher baselines silently and detects dates, movies, and added shows", () => {
+  const baseShows = [
+    { eventCode: "ET1", movieTitle: "Movie One", showTimeLabel: "11:00 AM" }
+  ];
+  assert.deepEqual(classifyBookingOpenings(null, baseShows).openings, []);
+  assert.equal(classifyBookingOpenings(null, baseShows).baseline, true);
+
+  const newDate = classifyBookingOpenings([], baseShows);
+  assert.equal(newDate.openings[0].kind, "new_date");
+
+  const changed = classifyBookingOpenings(
+    [{ eventCode: "ET1", movieTitle: "Movie One", showTimes: ["11:00 AM"] }],
+    [
+      ...baseShows,
+      { eventCode: "ET1", movieTitle: "Movie One", showTimeLabel: "2:30 PM" },
+      { eventCode: "ET2", movieTitle: "Movie Two", showTimeLabel: "6:00 PM" }
+    ]
+  );
+  assert.deepEqual(changed.openings.map((opening) => opening.kind), ["new_shows", "new_movie"]);
+  assert.deepEqual(changed.openings[0].showTimes, ["2:30 PM"]);
 });
 
 test("server discovery refreshes before a pending show without excessive polling", () => {

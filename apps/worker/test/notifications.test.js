@@ -4,12 +4,33 @@ import test from "node:test";
 import {
   acknowledgePushDelivery,
   adoptionStats,
+  bookingOpeningMessage,
   dispatchNotifications,
   notificationConfig,
   processNotificationEvents,
   recordPwaInstallation,
   savePushSubscription
 } from "../src/notifications.js";
+
+test("booking-opening alerts clearly distinguish dates, movies, and added shows", () => {
+  assert.deepEqual(bookingOpeningMessage({
+    kind: "new_date",
+    showDate: "2026-12-12",
+    movies: [{ movieTitle: "Chandramukhi" }]
+  }, "ASR"), {
+    title: "ASR opened 2026-12-12 bookings",
+    body: "Chandramukhi"
+  });
+  assert.deepEqual(bookingOpeningMessage({
+    kind: "new_movie",
+    showDate: "2026-12-12",
+    movieTitle: "Chandramukhi",
+    showTimes: ["6:00 PM"]
+  }, "ASR"), {
+    title: "Chandramukhi bookings opened",
+    body: "ASR · 2026-12-12 · 6:00 PM"
+  });
+});
 
 function statementDb({ first = null } = {}) {
   const prepared = [];
