@@ -10,6 +10,8 @@ import {
   BMS_TESTING_VENUE_CODES,
   BOOKING_WATCH_BROWSER_BUDGET_MS,
   BOOKING_WATCH_INTERVAL_MS,
+  DISTRICT_BOOKING_WATCH_INTERVAL_MS,
+  DISTRICT_BOOKING_WATCH_BROWSER_BUDGET_MS,
   activateDistrictSessionControl,
   bmsCaptureClaimHorizon,
   bmsCaptureClaimThrough,
@@ -21,11 +23,13 @@ import {
   bookingRemovalIsActionable,
   bookingWatchPlan,
   bookingWatchTargetDates,
+  futureEmptyObservationState,
   captureClusterReadyAt,
   classifyBookingOpenings,
   decryptBmsSeatLayout,
   executeCaptureCluster,
   fetchBmsTestingCapture,
+  fetchDistrictTheatreSchedule,
   normalizeServiceShows,
   nextBmsDiscoveryAt,
   parseBmsSeatCategories,
@@ -87,6 +91,8 @@ test("booking alerts watch only BMS theatres and remain separately gated", () =>
   assert.deepEqual(BMS_BOOKING_WATCH_VENUE_CODES, ["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
   assert.equal(BOOKING_WATCH_INTERVAL_MS, 90 * 60_000);
   assert.equal(BOOKING_WATCH_BROWSER_BUDGET_MS, 8 * 60_000);
+  assert.equal(DISTRICT_BOOKING_WATCH_INTERVAL_MS, 15 * 60_000);
+  assert.equal(DISTRICT_BOOKING_WATCH_BROWSER_BUDGET_MS, 9.5 * 60_000);
   const env = {
     BMS_TESTING_ENABLED: "true",
     BMS_CAPTURE_SERVICE_URL: "internal",
@@ -94,6 +100,41 @@ test("booking alerts watch only BMS theatres and remain separately gated", () =>
   };
   assert.equal(bmsBookingAlertsEnabled(env), false);
   assert.equal(bmsBookingAlertsEnabled({ ...env, BMS_BOOKING_ALERTS_ENABLED: "true" }), true);
+});
+
+test("Sai Chitra schedule watcher reads District directly without Chromium", async () => {
+  const state = { props: { pageProps: { initialState: { movies: { cinemaSessions: {
+    "49032026-11-29": {
+      meta: { cinema: { id: 4903 } },
+      arrangedSessions: [{
+        entityName: "Test Movie",
+        data: { name: "Test Movie", contentId: 1, lang: "Telugu", formatGroupIds: ["fmt"] },
+        sessions: [{
+          sid: "session-1", mid: "MOVIE1", fid: "fmt", showDate: "2026-11-29",
+          showTime: "2026-11-29T05:30", closeTime: "2026-11-29T05:45",
+          showTimeISO: "2026-11-29T11:00:00+05:30", showTimeText: "11:00 AM",
+          encSessionId: "4903-session-1-movie1-fmt",
+          areas: [
+            { code: "A", label: "RESERVED CL", price: 105 },
+            { code: "B", label: "FIRST CL", price: 84 }
+          ]
+        }]
+      }]
+    }
+  } } } } } };
+  const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(state)}</script>`;
+  let requestedUrl = "";
+  const shows = await fetchDistrictTheatreSchedule(venueForCode("SCM"), "2026-11-29", {
+    now: new Date("2026-11-29T00:00:00.000Z"),
+    fetchImpl: async (url) => {
+      requestedUrl = String(url);
+      return new Response(html, { status: 200, headers: { "content-type": "text/html" } });
+    }
+  });
+
+  assert.match(requestedUrl, /fromdate=2026-11-29/);
+  assert.equal(shows.length, 1);
+  assert.equal(shows[0].venueCode, "SCM");
 });
 
 test("booking watcher always checks the frontier and rotates older future dates", () => {
@@ -173,6 +214,48 @@ test("booking watcher silently expires past shows but still alerts for upcoming 
     movieTitle: "Movie One",
     showTime: "09:00 PM"
   }]);
+});
+
+test("future schedules close only after two independent empty observations", () => {
+  const first = futureEmptyObservationState({
+    showDate: "2026-12-17",
+    now: "2026-12-13T00:00:00.000Z"
+  });
+  assert.equal(first.retain, true);
+  assert.equal(first.emptyStreak, 1);
+
+  const duplicate = futureEmptyObservationState({
+    showDate: "2026-12-17",
+    now: "2026-12-13T00:02:00.000Z",
+    emptyStreak: first.emptyStreak,
+    lastEmptyAt: first.lastEmptyAt
+  });
+  assert.equal(duplicate.retain, true);
+  assert.equal(duplicate.emptyStreak, 1);
+
+  const confirmed = futureEmptyObservationState({
+    showDate: "2026-12-17",
+    now: "2026-12-13T00:06:00.000Z",
+    emptyStreak: duplicate.emptyStreak,
+    lastEmptyAt: duplicate.lastEmptyAt
+  });
+  assert.equal(confirmed.retain, false);
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.emptyStreak, 2);
+});
+
+test("current-day empty pages never erase the known schedule", () => {
+  assert.deepEqual(futureEmptyObservationState({
+    showDate: "2026-12-13",
+    now: "2026-12-13T15:30:00.000Z",
+    emptyStreak: 1,
+    lastEmptyAt: "2026-12-13T15:20:00.000Z"
+  }), {
+    retain: true,
+    confirmed: false,
+    emptyStreak: 0,
+    lastEmptyAt: null
+  });
 });
 
 test("server discovery refreshes before a pending show without excessive polling", () => {

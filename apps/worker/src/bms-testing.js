@@ -14,6 +14,9 @@ export const BMS_DISCOVERY_PREFLIGHT_MS = 30 * 60_000;
 export const BMS_DISCOVERY_FINAL_PREFLIGHT_MS = 5 * 60_000;
 export const BOOKING_WATCH_INTERVAL_MS = 90 * 60_000;
 export const BOOKING_WATCH_BROWSER_BUDGET_MS = 8 * 60_000;
+export const BOOKING_WATCH_EMPTY_CONFIRMATION_MS = 5 * 60_000;
+export const DISTRICT_BOOKING_WATCH_INTERVAL_MS = 15 * 60_000;
+export const DISTRICT_BOOKING_WATCH_BROWSER_BUDGET_MS = 9.5 * 60_000;
 const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
 const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
@@ -247,6 +250,25 @@ function indiaDate(now = new Date()) {
   }).formatToParts(now);
   const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${value.year}-${value.month}-${value.day}`;
+}
+
+export function futureEmptyObservationState({ showDate, now, emptyStreak = 0, lastEmptyAt = null }) {
+  const observedAt = new Date(now);
+  if (!Number.isFinite(observedAt.getTime())) throw new TypeError("Invalid empty observation time");
+  if (String(showDate || "") <= indiaDate(observedAt)) {
+    return { retain: true, confirmed: false, emptyStreak: 0, lastEmptyAt: null };
+  }
+  const previousEmptyAt = lastEmptyAt ? new Date(lastEmptyAt) : null;
+  const independent = !previousEmptyAt
+    || !Number.isFinite(previousEmptyAt.getTime())
+    || observedAt.getTime() - previousEmptyAt.getTime() >= BOOKING_WATCH_EMPTY_CONFIRMATION_MS;
+  const nextStreak = independent ? Number(emptyStreak || 0) + 1 : Number(emptyStreak || 0);
+  return {
+    retain: nextStreak < 2,
+    confirmed: nextStreak >= 2,
+    emptyStreak: nextStreak,
+    lastEmptyAt: independent ? observedAt.toISOString() : lastEmptyAt
+  };
 }
 
 export function bmsDiscoveryIsActionable(showDate, shows = [], now = new Date()) {
@@ -711,6 +733,38 @@ async function fetchDistrictTheatreScheduleBrowser(env, venue, showDate, options
       throw error;
     }
   }, options.browser);
+}
+
+export async function fetchDistrictTheatreSchedule(venue, showDate, options = {}) {
+  if (venue?.venueCode !== "SCM") {
+    throw new BmsUpstreamError("Direct District schedule discovery is approved only for Sai Chitra", {
+      code: "venue_not_approved",
+      stage: "district_schedule"
+    });
+  }
+  const url = new URL(venue.districtUrl);
+  url.searchParams.set("fromdate", showDate);
+  const response = await (options.fetchImpl || fetch)(url.toString(), {
+    headers: {
+      accept: "text/html",
+      "accept-language": "en-IN,en;q=0.9",
+      "cache-control": "no-cache",
+      "user-agent": "MPLTalkies-ScheduleWatcher/1.0"
+    },
+    signal: options.signal || AbortSignal.timeout(10_000)
+  });
+  if (!response.ok) throw new BmsUpstreamError(`District theatre page returned HTTP ${response.status}`, {
+    status: response.status,
+    code: response.status === 429 ? "rate_limited" : response.status === 403 ? "forbidden" : "http_error",
+    retryAfterMs: retryAfterMs(response),
+    stage: "district_schedule"
+  });
+  try {
+    return parseDistrictTheatreSchedule(await response.text(), venue, showDate, options.now || new Date());
+  } catch (error) {
+    if (options.allowMissingSchedule && error?.code === "schedule_missing") return [];
+    throw error;
+  }
 }
 
 async function fetchBmsTestingCaptureBrowser(env, show, options = {}) {
@@ -1685,16 +1739,41 @@ function bookingOpeningPayload(venue, showDate, opening) {
 
 async function saveBookingWatchResult(env, target, shows, now, options = {}) {
   const venue = venueForCode(target.venueCode);
-  const previous = await env.DB.prepare(`SELECT events_json FROM bms_booking_watch_observations
+  const previous = await env.DB.prepare(`SELECT events_json, empty_streak, last_empty_at FROM bms_booking_watch_observations
     WHERE venue_code=? AND show_date=?`).bind(target.venueCode, target.showDate).first();
   const previousEvents = previous ? jsonValue(previous.events_json, []) : null;
-  // Never let one transient empty provider response erase a known future
-  // schedule. Retaining the last positive observation prevents a false
-  // "bookings opened" alert when the same page returns on the next scan.
+  // One empty response can be transient, but retaining it forever leaves a
+  // closed future date permanently stale and prevents a real reopening from
+  // producing a clean new-date alert. Require two independent future-date
+  // observations, while current-day pages remain protected as shows expire.
   if (!shows.length && Array.isArray(previousEvents) && previousEvents.length) {
-    await env.DB.prepare(`UPDATE bms_booking_watch_observations SET last_seen_at=?, updated_at=?
-      WHERE venue_code=? AND show_date=?`).bind(now, now, target.venueCode, target.showDate).run();
-    return { baseline: false, openings: 0, events: previousEvents.length, retained: true };
+    const emptyState = futureEmptyObservationState({
+      showDate: target.showDate,
+      now,
+      emptyStreak: previous.empty_streak,
+      lastEmptyAt: previous.last_empty_at
+    });
+    if (emptyState.retain) {
+      await env.DB.prepare(`UPDATE bms_booking_watch_observations
+        SET empty_streak=?, last_empty_at=?, last_seen_at=?, updated_at=?
+        WHERE venue_code=? AND show_date=?`).bind(
+        emptyState.emptyStreak, emptyState.lastEmptyAt, now, now, target.venueCode, target.showDate
+      ).run();
+      return {
+        baseline: false,
+        openings: 0,
+        events: previousEvents.length,
+        retained: true,
+        emptyStreak: emptyState.emptyStreak
+      };
+    }
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE bms_testing_shows SET is_current=0, updated_at=?
+        WHERE venue_code=? AND show_date=? AND is_current=1`).bind(now, target.venueCode, target.showDate),
+      env.DB.prepare(`DELETE FROM bms_testing_capture_jobs WHERE status='pending' AND testing_show_id IN (
+        SELECT id FROM bms_testing_shows WHERE venue_code=? AND show_date=? AND is_current=0
+      )`).bind(target.venueCode, target.showDate)
+    ]);
   }
   const comparison = classifyBookingOpenings(
     previousEvents ?? (target.silentBaseline ? null : []),
@@ -1707,11 +1786,13 @@ async function saveBookingWatchResult(env, target, shows, now, options = {}) {
   const fingerprint = JSON.stringify(comparison.events);
   const statements = [
     env.DB.prepare(`INSERT INTO bms_booking_watch_observations
-      (venue_code, show_date, events_json, fingerprint, show_count, first_seen_at, last_seen_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (venue_code, show_date, events_json, fingerprint, show_count, first_seen_at, last_seen_at, updated_at,
+       empty_streak, last_empty_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)
       ON CONFLICT(venue_code, show_date) DO UPDATE SET
         events_json=excluded.events_json, fingerprint=excluded.fingerprint,
-        show_count=excluded.show_count, last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at`)
+        show_count=excluded.show_count, last_seen_at=excluded.last_seen_at, updated_at=excluded.updated_at,
+        empty_streak=0, last_empty_at=NULL`)
       .bind(target.venueCode, target.showDate, fingerprint, fingerprint, shows.length, now, now, now)
   ];
   for (const opening of comparison.openings) {
@@ -1843,7 +1924,11 @@ async function warmBookingWatchBrowser(browser) {
 
 async function scanBookingWatch(env, now, options = {}) {
   const today = indiaDate(new Date(now));
-  const targets = await bookingWatchTargets(env.DB, today);
+  // Sai Chitra has a dedicated one-page District frontier watcher below.
+  // Keeping it out of this multi-page rotation reserves browser minutes for
+  // the new-date alert that matters most.
+  const targets = (await bookingWatchTargets(env.DB, today))
+    .filter((target) => target.venueCode !== "SCM");
   const grouped = new Map();
   for (const target of targets) {
     if (!grouped.has(target.showDate)) grouped.set(target.showDate, []);
@@ -1880,6 +1965,102 @@ async function scanBookingWatch(env, now, options = {}) {
     await browser.close();
   }
   return results;
+}
+
+async function claimDistrictBookingWatch(db, now) {
+  await db.prepare(`INSERT OR IGNORE INTO district_booking_watch_state
+    (id, next_attempt_at, updated_at) VALUES (1, ?, ?)`).bind(now, now).run();
+  const row = await db.prepare(`SELECT * FROM district_booking_watch_state
+    WHERE id=1 AND next_attempt_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)`)
+    .bind(now, now).first();
+  if (!row) return null;
+  const changed = await db.prepare(`UPDATE district_booking_watch_state SET
+    lease_expires_at=?, last_status='running', last_started_at=?, updated_at=?
+    WHERE id=1 AND next_attempt_at<=? AND (lease_expires_at IS NULL OR lease_expires_at<=?)`)
+    .bind(addMs(now, 2 * 60_000), now, now, now, now).run();
+  return Number(changed.meta?.changes || 0) ? row : null;
+}
+
+async function runDistrictBookingWatch(env, nowDate, options = {}) {
+  if (!bmsBookingAlertsEnabled(env) || !env.BROWSER) return null;
+  const now = nowDate.toISOString();
+  const state = await claimDistrictBookingWatch(env.DB, now);
+  if (!state) return null;
+  const today = indiaDate(nowDate);
+  const targets = (await bookingWatchTargets(env.DB, today))
+    .filter((target) => target.venueCode === "SCM")
+    .sort((left, right) => right.showDate.localeCompare(left.showDate))
+    .slice(0, 1);
+  const usedMs = await bookingWatchBrowserUsageMs(env.DB, nowDate);
+  if (usedMs >= DISTRICT_BOOKING_WATCH_BROWSER_BUDGET_MS) {
+    const nextAttemptAt = addMs(now, DISTRICT_BOOKING_WATCH_INTERVAL_MS);
+    await env.DB.prepare(`UPDATE district_booking_watch_state SET lease_expires_at=NULL,
+      last_status='budget_skipped', last_error=?, last_finished_at=?, next_attempt_at=?, updated_at=? WHERE id=1`).bind(
+      `Daily browser guard reached at ${usedMs} ms`, now, nextAttemptAt, now
+    ).run();
+    return { status: "budget_skipped", usedMs, nextAttemptAt };
+  }
+  const started = new Date().toISOString();
+  const browser = await launchBmsBrowser(env);
+  let results;
+  try {
+    results = await Promise.all(targets.map(async (target) => {
+      try {
+        const shows = await fetchDistrictTheatreScheduleBrowser(env, venueForCode("SCM"), target.showDate, {
+          ...options,
+          now: nowDate,
+          allowMissingSchedule: true,
+          browser
+        });
+        const saved = await saveBookingWatchResult(env, target, shows, now);
+        return { ...target, status: "succeeded", shows: shows.length, ...saved };
+      } catch (error) {
+        return {
+          ...target,
+          status: "failed",
+          error: String(error?.message || error),
+          errorCode: error?.code || "district_booking_watch_failed"
+        };
+      }
+    }));
+  } finally {
+    await browser.close();
+  }
+  const failed = results.filter((result) => result.status === "failed");
+  const status = failed.length ? "partial" : "succeeded";
+  const finished = new Date().toISOString();
+  const nextAttemptAt = addMs(finished, failed.length ? 30 * 60_000 : DISTRICT_BOOKING_WATCH_INTERVAL_MS);
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE district_booking_watch_state SET lease_expires_at=NULL,
+      last_status=?, last_error=?, last_finished_at=?, next_attempt_at=?, updated_at=? WHERE id=1`).bind(
+      status,
+      failed.length ? failed.map((result) => `${result.showDate}: ${result.error}`).join("; ").slice(0, 1000) : null,
+      finished,
+      nextAttemptAt,
+      finished
+    ),
+    env.DB.prepare(`INSERT INTO bms_booking_watch_runs
+      (status, started_at, finished_at, duration_ms, target_count, successful_targets, openings, error, details_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
+      status,
+      started,
+      finished,
+      elapsedMs(started, finished),
+      results.length,
+      results.length - failed.length,
+      results.reduce((sum, result) => sum + Number(result.openings || 0), 0),
+      failed.length ? failed.map((result) => result.error).join("; ").slice(0, 1000) : null,
+      JSON.stringify({ lane: "district_frontier", results })
+    )
+  ]);
+  return {
+    status,
+    targets: results.length,
+    failed: failed.length,
+    openings: results.reduce((sum, result) => sum + Number(result.openings || 0), 0),
+    nextAttemptAt,
+    results
+  };
 }
 
 async function runBookingWatch(env, nowDate, options = {}) {
@@ -2122,8 +2303,12 @@ export async function runBmsTestingScheduler(env, options = {}) {
   // routine discovery launch from consuming the Free-plan launch slot or
   // browser minutes immediately before the one-minute capture window.
   const discovery = captures.length ? null : await discoverOne(env, showDate, now.toISOString(), options);
+  // Sai Chitra uses one minimal frontier page on its own cadence and reserved
+  // budget. The heavier BMS rotation stops at eight minutes, leaving the final
+  // free-tier allowance for District booking-open alerts and seat captures.
+  const districtBookingWatch = await runDistrictBookingWatch(env, now, options);
   const bookingWatch = captures.length || discovery ? null : await runBookingWatch(env, now, options);
-  return { enabled: true, showDate, discovery, captures, bookingWatch };
+  return { enabled: true, showDate, discovery, captures, districtBookingWatch, bookingWatch };
 }
 
 function snapshot(row, prefix) {
