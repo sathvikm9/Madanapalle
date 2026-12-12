@@ -742,6 +742,14 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
        WHERE candidate.venue_code=shows.venue_code
          AND candidate.show_date=shows.show_date
          AND candidate.session_id=shows.session_id
+         AND (
+           candidate.is_current=1
+           OR EXISTS (
+             SELECT 1 FROM bms_testing_snapshots candidate_snapshot
+             WHERE candidate_snapshot.testing_show_id=candidate.id
+               AND candidate_snapshot.phase='final'
+           )
+         )
        ORDER BY candidate.id DESC LIMIT 1
      )
      LEFT JOIN bms_testing_snapshots server_snapshots
@@ -807,10 +815,19 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
       LEFT JOIN bms_testing_capture_jobs server_jobs
         ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
       WHERE ${serverWhere}
+        AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL)
         AND server_shows.id=(SELECT latest.id FROM bms_testing_shows latest
           WHERE latest.venue_code=server_shows.venue_code
             AND latest.show_date=server_shows.show_date
             AND latest.start_at=server_shows.start_at
+            AND (
+              latest.is_current=1
+              OR EXISTS (
+                SELECT 1 FROM bms_testing_snapshots latest_snapshot
+                WHERE latest_snapshot.testing_show_id=latest.id
+                  AND latest_snapshot.phase='final'
+              )
+            )
           ORDER BY latest.id DESC LIMIT 1)
         AND NOT EXISTS (SELECT 1 FROM shows production
           WHERE production.venue_code=server_shows.venue_code

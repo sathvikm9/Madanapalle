@@ -11,6 +11,7 @@ const DISTRICT_BASE = "https://www.district.in";
 // cost of polling all six Browser Rendering pages every few minutes.
 export const BMS_DISCOVERY_INTERVAL_MS = 6 * 60 * 60_000;
 export const BMS_DISCOVERY_PREFLIGHT_MS = 30 * 60_000;
+export const BMS_DISCOVERY_FINAL_PREFLIGHT_MS = 5 * 60_000;
 export const BOOKING_WATCH_INTERVAL_MS = 90 * 60_000;
 export const BOOKING_WATCH_BROWSER_BUDGET_MS = 8 * 60_000;
 const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
@@ -251,7 +252,10 @@ export function nextBmsDiscoveryAt(shows = [], now = new Date()) {
   const current = new Date(now);
   if (!Number.isFinite(current.getTime())) throw new TypeError("Invalid discovery schedule time");
   const fallback = current.getTime() + (shows.length ? BMS_DISCOVERY_INTERVAL_MS : DISCOVERY_RETRY_MS);
-  const upcomingPreflights = shows.map((show) => new Date(show?.startAt || show?.start_at || 0).getTime() - BMS_DISCOVERY_PREFLIGHT_MS)
+  const upcomingPreflights = shows.flatMap((show) => {
+    const start = new Date(show?.startAt || show?.start_at || 0).getTime();
+    return [start - BMS_DISCOVERY_PREFLIGHT_MS, start - BMS_DISCOVERY_FINAL_PREFLIGHT_MS];
+  })
     .filter((time) => Number.isFinite(time) && time > current.getTime());
   return new Date(Math.min(fallback, ...upcomingPreflights)).toISOString();
 }
@@ -2154,9 +2158,18 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
     LEFT JOIN snapshots ps ON ps.id=(SELECT captured.id FROM snapshots captured WHERE captured.show_id=prod.id
       ORDER BY captured.is_final DESC, captured.captured_at DESC LIMIT 1)
     WHERE test.show_date=? ${filter}
+      AND (test.is_current=1 OR fin.id IS NOT NULL)
       AND test.id=(SELECT latest.id FROM bms_testing_shows latest
         WHERE latest.venue_code=test.venue_code AND latest.show_date=test.show_date
           AND latest.start_at=test.start_at
+          AND (
+            latest.is_current=1
+            OR EXISTS (
+              SELECT 1 FROM bms_testing_snapshots latest_snapshot
+              WHERE latest_snapshot.testing_show_id=latest.id
+                AND latest_snapshot.phase='final'
+            )
+          )
         ORDER BY latest.id DESC LIMIT 1)
     ORDER BY test.start_at, CASE test.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END`)
     .bind(...(venueCode === "ALL" ? [date] : [date, venueCode])).all();

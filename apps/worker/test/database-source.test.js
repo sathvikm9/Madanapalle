@@ -256,6 +256,9 @@ test("daily dashboard promotes a show discovered only by the server", () => {
 test("server-first dashboard does not retain unmatched Chrome-only rows", () => {
   const source = fs.readFileSync(databaseUrl, "utf8");
   assert.match(source, /filter\(\(row\) => row\.server_due_at \|\| row\.server_snapshot_id\)/);
+  assert.match(source, /candidate\.is_current=1[\s\S]*candidate_snapshot\.phase='final'/);
+  assert.match(source, /server_shows\.is_current=1 OR server_snapshots\.id IS NOT NULL/);
+  assert.match(source, /latest\.is_current=1[\s\S]*latest_snapshot\.phase='final'/);
 });
 
 test("discovery pairs a delayed shifted show with its removed predecessor", () => {

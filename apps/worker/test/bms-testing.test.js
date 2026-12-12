@@ -4,6 +4,7 @@ import fs from "node:fs";
 import test from "node:test";
 import {
   BMS_DISCOVERY_INTERVAL_MS,
+  BMS_DISCOVERY_FINAL_PREFLIGHT_MS,
   BMS_DISCOVERY_PREFLIGHT_MS,
   BMS_BOOKING_WATCH_VENUE_CODES,
   BMS_TESTING_VENUE_CODES,
@@ -73,6 +74,7 @@ test("automatic BMS testing remains explicitly disabled by default", () => {
   assert.deepEqual(BMS_TESTING_VENUE_CODES, ["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
   assert.equal(BMS_DISCOVERY_INTERVAL_MS, 6 * 60 * 60_000);
   assert.equal(BMS_DISCOVERY_PREFLIGHT_MS, 30 * 60_000);
+  assert.equal(BMS_DISCOVERY_FINAL_PREFLIGHT_MS, 5 * 60_000);
   assert.equal(bmsTestingEnabled({ BMS_CAPTURE_SERVICE_URL: "https://capture.example", BMS_CAPTURE_SERVICE_TOKEN: KEY }), false);
   assert.equal(bmsTestingEnabled({ BMS_TESTING_ENABLED: "true", BMS_CAPTURE_SERVICE_URL: "https://capture.example", BMS_CAPTURE_SERVICE_TOKEN: KEY }), true);
   assert.equal(bmsTestingEnabled({ BMS_TESTING_ENABLED: "true", BMS_CAPTURE_SERVICE_URL: "http://capture.example", BMS_CAPTURE_SERVICE_TOKEN: KEY }), false);
@@ -155,8 +157,13 @@ test("server discovery refreshes before a pending show without excessive polling
   );
   assert.equal(
     nextBmsDiscoveryAt(shows, "2026-11-28T05:01:00.000Z"),
+    "2026-11-28T05:25:00.000Z",
+    "a late movie change is checked again five minutes before the show"
+  );
+  assert.equal(
+    nextBmsDiscoveryAt(shows, "2026-11-28T05:26:00.000Z"),
     "2026-11-28T08:15:00.000Z",
-    "after the morning preflight, discovery advances to the next show"
+    "after both morning preflights, discovery advances to the next show"
   );
   assert.equal(
     nextBmsDiscoveryAt([], "2026-11-28T00:31:00.000Z"),

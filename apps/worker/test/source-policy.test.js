@@ -23,13 +23,14 @@ test("effective reporting rows never mix the two sources on the same date", () =
   assert.match(EFFECTIVE_SHOWS_CTE, /shows\.show_date<'2026-12-04'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.show_date>='2026-12-04'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_snapshots\.phase='final'/);
-  assert.doesNotMatch(EFFECTIVE_SHOWS_CTE, /server_shows\.is_current=1/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.is_current=1 OR server_snapshots\.id IS NOT NULL/);
+  assert.match(EFFECTIVE_SHOWS_CTE, /latest\.is_current=1[\s\S]*latest_snapshot\.phase='final'/);
 });
 
 test("effective schedule lookups use the same cutover without snapshot joins", () => {
   assert.match(EFFECTIVE_SCHEDULES_CTE, /shows\.show_date<'2026-12-04'/);
   assert.match(EFFECTIVE_SCHEDULES_CTE, /server_shows\.show_date>='2026-12-04'/);
-  assert.doesNotMatch(EFFECTIVE_SCHEDULES_CTE, /snapshots/);
+  assert.match(EFFECTIVE_SCHEDULES_CTE, /server_shows\.is_current=1[\s\S]*retained_snapshot\.phase='final'/);
 });
 
 test("Sai Chitra low-count policy is shared by dashboard, reports and notifications", () => {

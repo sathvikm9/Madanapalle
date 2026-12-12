@@ -56,11 +56,27 @@ export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
   SELECT server_shows.movie_title, server_shows.start_at
   FROM bms_testing_shows server_shows
   WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
+    AND (
+      server_shows.is_current=1
+      OR EXISTS (
+        SELECT 1 FROM bms_testing_snapshots retained_snapshot
+        WHERE retained_snapshot.testing_show_id=server_shows.id
+          AND retained_snapshot.phase='final'
+      )
+    )
     AND server_shows.id=(
       SELECT latest.id FROM bms_testing_shows latest
       WHERE latest.venue_code=server_shows.venue_code
         AND latest.show_date=server_shows.show_date
         AND latest.start_at=server_shows.start_at
+        AND (
+          latest.is_current=1
+          OR EXISTS (
+            SELECT 1 FROM bms_testing_snapshots latest_snapshot
+            WHERE latest_snapshot.testing_show_id=latest.id
+              AND latest_snapshot.phase='final'
+          )
+        )
       ORDER BY latest.id DESC LIMIT 1
     )
 )`;
@@ -176,11 +192,20 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
   LEFT JOIN bms_testing_capture_jobs server_jobs
     ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
   WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
+    AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL)
     AND server_shows.id=(
       SELECT latest.id FROM bms_testing_shows latest
       WHERE latest.venue_code=server_shows.venue_code
         AND latest.show_date=server_shows.show_date
         AND latest.start_at=server_shows.start_at
+        AND (
+          latest.is_current=1
+          OR EXISTS (
+            SELECT 1 FROM bms_testing_snapshots latest_snapshot
+            WHERE latest_snapshot.testing_show_id=latest.id
+              AND latest_snapshot.phase='final'
+          )
+        )
       ORDER BY latest.id DESC LIMIT 1
     )
 )`;
