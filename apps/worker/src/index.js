@@ -44,10 +44,14 @@ import {
   savePushSubscription
 } from "./notifications.js";
 import {
+  bmsBookingAlertsEnabled,
   bmsTestingDashboard,
+  bookingWatchRunnerPlan,
+  ingestBookingWatchRunnerResults,
   isBmsTestingVenue,
   runBmsTestingScheduler
 } from "./bms-testing.js";
+import { authenticateBookingRunner } from "./booking-runner-auth.js";
 import { usesServerCollection } from "./source-policy.js";
 
 const DASHBOARD_CACHE_TTL_SECONDS = 45;
@@ -156,6 +160,31 @@ function runInBackground(context, promise, label) {
 
 async function route(request, env, origin, context) {
   const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/api/internal/booking-runner/plan") {
+    await authenticateBookingRunner(request, env);
+    if (!bmsBookingAlertsEnabled(env)) {
+      throw new RequestError("Booking alerts are disabled", 503, "booking_alerts_disabled");
+    }
+    return json(await bookingWatchRunnerPlan(env), 200, null);
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/internal/booking-runner/results") {
+    const raw = await authenticateBookingRunner(request, env);
+    let payload;
+    try { payload = JSON.parse(raw); }
+    catch { throw new RequestError("Runner body must be valid JSON", 400, "invalid_runner_body"); }
+    let result;
+    try { result = await ingestBookingWatchRunnerResults(env, payload); }
+    catch (error) {
+      if (error instanceof RequestError) throw error;
+      throw new RequestError(String(error?.message || error), 400, "invalid_runner_result");
+    }
+    if (!result.duplicate && result.openings) {
+      runInBackground(context, dispatchNotifications(env.DB, env), "Booking runner notification dispatch failed");
+    }
+    return json(result, result.duplicate ? 200 : 202, null);
+  }
+
   if (request.method === "GET" && url.pathname === "/health") {
     await env.DB.prepare("SELECT 1 AS ok").first();
     const collector = await collectorHealthStatus(env.DB);

@@ -18,7 +18,7 @@ test("booking-opening alerts clearly distinguish dates, movies, and added shows"
     showDate: "2026-12-12",
     movies: [{ movieTitle: "Chandramukhi" }]
   }, "ASR"), {
-    title: "ASR opened 2026-12-12 bookings",
+    title: "ASR opened 12 Dec bookings",
     body: "Chandramukhi"
   });
   assert.deepEqual(bookingOpeningMessage({
@@ -28,16 +28,34 @@ test("booking-opening alerts clearly distinguish dates, movies, and added shows"
     showTimes: ["6:00 PM"]
   }, "ASR"), {
     title: "Chandramukhi bookings opened",
-    body: "ASR · 2026-12-12 · 6:00 PM"
+    body: "ASR · 12 Dec · 6:00 PM"
   });
   assert.deepEqual(bookingOpeningMessage({
     kind: "schedule_changed",
     showDate: "2026-12-12",
-    removed: [{ movieTitle: "Old Movie", showTime: "6:00 PM" }],
-    next: [{ movieTitle: "New Movie", showTimes: ["6:30 PM"] }]
+    removed: [{ eventCode: "OLD", movieTitle: "Old Movie", showTime: "6:00 PM" }],
+    previous: [{ eventCode: "OLD", movieTitle: "Old Movie", showTimes: ["6:00 PM"] }],
+    next: [{ eventCode: "NEW", movieTitle: "New Movie", showTimes: ["6:30 PM"] }]
   }, "ASR"), {
     title: "ASR schedule changed",
-    body: "2026-12-12 · 6:00 PM Old Movie → 6:30 PM New Movie"
+    body: "12 Dec · Removed: 6:00 PM Old Movie · Added: 6:30 PM New Movie"
+  });
+  assert.deepEqual(bookingOpeningMessage({
+    kind: "schedule_changed",
+    venueName: "Mini Siddartha",
+    showDate: "2026-12-12",
+    removed: [{ eventCode: "METRO", movieTitle: "Metro Lover", showTime: "02:00 PM" }],
+    previous: [
+      { eventCode: "METRO", movieTitle: "Metro Lover", showTimes: ["02:00 PM", "11:00 AM"] },
+      { eventCode: "AOT", movieTitle: "AOT - Aakasamlo Oka Tara", showTimes: ["06:00 PM", "09:00 PM"] }
+    ],
+    next: [
+      { eventCode: "METRO", movieTitle: "Metro Lover", showTimes: ["11:00 AM"] },
+      { eventCode: "AOT", movieTitle: "AOT - Aakasamlo Oka Tara", showTimes: ["06:00 PM", "09:00 PM"] }
+    ]
+  }, "Mini Siddartha"), {
+    title: "Mini Siddartha show removed",
+    body: "12 Dec · 02:00 PM Metro Lover was removed. Other shows are unchanged."
   });
 });
 

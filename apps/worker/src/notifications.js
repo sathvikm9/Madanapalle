@@ -402,7 +402,7 @@ function scheduleDeliveryStatements(db, env, subscriptions, event, now) {
 
 export function bookingOpeningMessage(payload = {}, venueLabel = "Theatre") {
   const venue = payload.venueName || venueLabel;
-  const date = payload.showDate || "a new date";
+  const date = formatBookingDate(payload.showDate);
   if (payload.kind === "new_date") {
     const movies = Array.isArray(payload.movies) ? payload.movies : [];
     const summary = movies.slice(0, 3).map((movie) => movie.movieTitle).filter(Boolean).join(", ");
@@ -412,15 +412,28 @@ export function bookingOpeningMessage(payload = {}, venueLabel = "Theatre") {
     };
   }
   if (payload.kind === "schedule_changed") {
-    const before = Array.isArray(payload.removed) ? payload.removed.slice(0, 2).map((show) =>
-      `${show.showTime || ""} ${show.movieTitle || "Movie"}`.trim()
-    ).join(", ") : "Previous schedule";
-    const after = Array.isArray(payload.next) ? payload.next.slice(0, 2).flatMap((movie) =>
-      (movie.showTimes || []).slice(0, 2).map((time) => `${time} ${movie.movieTitle || "Movie"}`)
-    ).join(", ") : "Updated schedule";
+    const removed = normalizeBookingShows(payload.removed);
+    const previous = normalizeBookingShows(payload.previous);
+    const next = normalizeBookingShows(payload.next);
+    const previousKeys = new Set(previous.map(bookingShowKey));
+    const added = next.filter((show) => !previousKeys.has(bookingShowKey(show)));
+    const removedText = summarizeBookingShows(removed);
+    const addedText = summarizeBookingShows(added);
+    if (removed.length && !added.length) {
+      return {
+        title: `${venue} ${removed.length === 1 ? "show" : "shows"} removed`,
+        body: `${date} · ${removedText} ${removed.length === 1 ? "was" : "were"} removed. Other shows are unchanged.`
+      };
+    }
+    if (!removed.length && added.length) {
+      return {
+        title: `${venue} added ${added.length === 1 ? "a show" : "shows"}`,
+        body: `${date} · ${addedText}`
+      };
+    }
     return {
       title: `${venue} schedule changed`,
-      body: `${date} · ${before} → ${after}`
+      body: `${date}${removedText ? ` · Removed: ${removedText}` : ""}${addedText ? ` · Added: ${addedText}` : ""}`
     };
   }
   const times = Array.isArray(payload.showTimes) ? payload.showTimes.join(", ") : "";
@@ -434,6 +447,36 @@ export function bookingOpeningMessage(payload = {}, venueLabel = "Theatre") {
     title: `${payload.movieTitle || "New movie"} bookings opened`,
     body: `${venue} · ${date}${times ? ` · ${times}` : ""}`
   };
+}
+
+function formatBookingDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+  if (!match) return value || "a new date";
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(match[2]) - 1];
+  return `${Number(match[3])} ${month}`;
+}
+
+function normalizeBookingShows(value) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const movieTitle = String(entry?.movieTitle || "Movie").trim();
+    const eventCode = String(entry?.eventCode || "").trim();
+    const times = Array.isArray(entry?.showTimes) ? entry.showTimes : [entry?.showTime];
+    return times.filter(Boolean).map((showTime) => ({
+      eventCode,
+      movieTitle,
+      showTime: String(showTime).trim()
+    }));
+  });
+}
+
+function bookingShowKey(show) {
+  return `${show.eventCode || show.movieTitle.toLowerCase()}|${show.showTime.toLowerCase()}`;
+}
+
+function summarizeBookingShows(shows, limit = 3) {
+  const summary = shows.slice(0, limit).map((show) => `${show.showTime} ${show.movieTitle}`).join(", ");
+  return shows.length > limit ? `${summary} +${shows.length - limit} more` : summary;
 }
 
 function bookingOpeningDeliveryStatements(db, env, subscriptions, event, now) {

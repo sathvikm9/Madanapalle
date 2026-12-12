@@ -1553,6 +1553,63 @@ async function bookingWatchTargets(db, today) {
   });
 }
 
+function bookingRunnerTarget(venueCode, showDate, silentBaseline, lane) {
+  const venue = venueForCode(venueCode);
+  if (!venue) throw new TypeError(`Unknown booking-watch venue ${venueCode}`);
+  const provider = venue.venueCode === "SCM" ? "district" : "bookmyshow";
+  const url = provider === "district"
+    ? (() => {
+        const value = new URL(venue.districtUrl);
+        value.searchParams.set("fromdate", showDate);
+        return value.toString();
+      })()
+    : `${BMS_BASE}/cinemas/mdnp/${venue.slug}/buytickets/${venue.venueCode}/${dateCode(showDate)}`;
+  return {
+    venueCode,
+    venueName: venue.shortName,
+    showDate,
+    provider,
+    url,
+    cinemaId: venue.cinemaId || null,
+    silentBaseline: Boolean(silentBaseline),
+    lane
+  };
+}
+
+/**
+ * Build the short-lived scan plan consumed by the independent Cloud Run
+ * watcher. Current-day pages catch late show replacements; the existing
+ * future-date planner covers the newest booking frontier plus one rotating
+ * audit date. Cloudflare remains the canonical comparison and notification
+ * authority, so two runners can safely observe the same target.
+ */
+export async function bookingWatchRunnerPlan(env, nowDate = new Date()) {
+  const now = new Date(nowDate);
+  if (!Number.isFinite(now.getTime())) throw new TypeError("Invalid booking runner time");
+  const today = indiaDate(now);
+  const future = await bookingWatchTargets(env.DB, today);
+  const targets = new Map();
+  for (const venueCode of BMS_BOOKING_WATCH_VENUE_CODES) {
+    const target = bookingRunnerTarget(venueCode, today, true, "today");
+    targets.set(`${venueCode}:${today}`, target);
+  }
+  for (const target of future) {
+    const key = `${target.venueCode}:${target.showDate}`;
+    targets.set(key, bookingRunnerTarget(
+      target.venueCode,
+      target.showDate,
+      target.silentBaseline,
+      target.showDate === addIndiaDays(today, 1) ? "frontier" : "future_audit"
+    ));
+  }
+  return {
+    generatedAt: now.toISOString(),
+    expiresAt: addMs(now.toISOString(), 10 * 60_000),
+    cadenceMinutes: 15,
+    targets: [...targets.values()]
+  };
+}
+
 function compactFingerprint(value) {
   let hash = 2166136261;
   for (const character of String(value || "")) {
@@ -1608,7 +1665,7 @@ function bookingOpeningPayload(venue, showDate, opening) {
   };
 }
 
-async function saveBookingWatchResult(env, target, shows, now) {
+async function saveBookingWatchResult(env, target, shows, now, options = {}) {
   const venue = venueForCode(target.venueCode);
   const previous = await env.DB.prepare(`SELECT events_json FROM bms_booking_watch_observations
     WHERE venue_code=? AND show_date=?`).bind(target.venueCode, target.showDate).first();
@@ -1625,7 +1682,9 @@ async function saveBookingWatchResult(env, target, shows, now) {
     previousEvents ?? (target.silentBaseline ? null : []),
     shows
   );
-  if (shows.length) await saveDiscovery(env.DB, venue, target.showDate, shows, now);
+  if (shows.length && options.persistDiscovery !== false) {
+    await saveDiscovery(env.DB, venue, target.showDate, shows, now);
+  }
   const fingerprint = JSON.stringify(comparison.events);
   const statements = [
     env.DB.prepare(`INSERT INTO bms_booking_watch_observations
@@ -1646,6 +1705,110 @@ async function saveBookingWatchResult(env, target, shows, now) {
   }
   await env.DB.batch(statements);
   return { baseline: comparison.baseline, openings: comparison.openings.length, events: comparison.events.length };
+}
+
+function validRunnerDate(showDate, today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(showDate || ""))) return false;
+  return showDate >= today && showDate <= addIndiaDays(today, 45);
+}
+
+function normalizedRunnerShows(value) {
+  if (!Array.isArray(value) || value.length > 40) {
+    throw new TypeError("Runner shows must be an array containing at most 40 entries");
+  }
+  return value.map((show) => {
+    const eventCode = String(show?.eventCode || "").trim().toUpperCase().slice(0, 60);
+    const movieTitle = String(show?.movieTitle || "").trim().replace(/\s+/g, " ").slice(0, 240);
+    const showTimeLabel = String(show?.showTimeLabel || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!eventCode || !movieTitle || !showTimeLabel) {
+      throw new TypeError("Runner show entries require eventCode, movieTitle and showTimeLabel");
+    }
+    return { eventCode, movieTitle, showTimeLabel };
+  });
+}
+
+/** Accept signed, normalized observations from an independent watcher. */
+export async function ingestBookingWatchRunnerResults(env, payload, nowDate = new Date()) {
+  const now = new Date(nowDate);
+  const timestamp = now.toISOString();
+  const today = indiaDate(now);
+  const runnerId = String(payload?.runnerId || "").trim().slice(0, 80);
+  const runId = String(payload?.runId || "").trim().slice(0, 120);
+  const results = payload?.results;
+  if (!runnerId || !runId || !Array.isArray(results) || results.length > 24) {
+    throw new TypeError("Runner payload requires runnerId, runId and at most 24 results");
+  }
+  const startedAt = new Date(payload?.startedAt || now);
+  const finishedAt = new Date(payload?.finishedAt || now);
+  if (!Number.isFinite(startedAt.getTime()) || !Number.isFinite(finishedAt.getTime())) {
+    throw new TypeError("Runner timestamps are invalid");
+  }
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO bms_booking_runner_runs
+    (runner_id, run_id, status, started_at, finished_at, duration_ms, target_count,
+     successful_targets, failed_targets, openings, details_json, created_at)
+    VALUES (?, ?, 'running', ?, ?, 0, ?, 0, 0, 0, '{}', ?)`)
+    .bind(runnerId, runId, startedAt.toISOString(), finishedAt.toISOString(), results.length, timestamp).run();
+  if (!Number(claimed.meta?.changes || 0)) return { duplicate: true, runId, openings: 0 };
+
+  const accepted = [];
+  let openings = 0;
+  let succeeded = 0;
+  let failed = 0;
+  for (const result of results) {
+    const venueCode = String(result?.venueCode || "").trim().toUpperCase();
+    const showDate = String(result?.showDate || "").trim();
+    if (!BMS_BOOKING_WATCH_VENUE_CODES.includes(venueCode) || !validRunnerDate(showDate, today)) {
+      failed += 1;
+      accepted.push({ venueCode, showDate, status: "rejected", errorCode: "invalid_target" });
+      continue;
+    }
+    if (result?.status !== "succeeded") {
+      failed += 1;
+      accepted.push({
+        venueCode,
+        showDate,
+        status: "failed",
+        errorCode: String(result?.errorCode || "runner_scan_failed").slice(0, 80),
+        error: String(result?.error || "Schedule scan failed").slice(0, 500),
+        durationMs: Math.max(0, Math.round(Number(result?.durationMs || 0)))
+      });
+      continue;
+    }
+    try {
+      const shows = normalizedRunnerShows(result.shows);
+      const saved = await saveBookingWatchResult(env, {
+        venueCode,
+        showDate,
+        silentBaseline: Boolean(result.silentBaseline)
+      }, shows, timestamp, { persistDiscovery: false });
+      succeeded += 1;
+      openings += Number(saved.openings || 0);
+      accepted.push({
+        venueCode,
+        showDate,
+        status: "succeeded",
+        shows: shows.length,
+        openings: Number(saved.openings || 0),
+        retained: Boolean(saved.retained),
+        durationMs: Math.max(0, Math.round(Number(result?.durationMs || 0)))
+      });
+    } catch (error) {
+      failed += 1;
+      accepted.push({
+        venueCode,
+        showDate,
+        status: "rejected",
+        errorCode: "invalid_result",
+        error: String(error?.message || error).slice(0, 500)
+      });
+    }
+  }
+  const status = failed ? (succeeded ? "partial" : "failed") : "succeeded";
+  await env.DB.prepare(`UPDATE bms_booking_runner_runs SET status=?, finished_at=?, duration_ms=?,
+    successful_targets=?, failed_targets=?, openings=?, details_json=? WHERE run_id=?`)
+    .bind(status, finishedAt.toISOString(), elapsedMs(startedAt, finishedAt), succeeded, failed,
+      openings, JSON.stringify({ results: accepted }), runId).run();
+  return { duplicate: false, runId, status, targets: results.length, succeeded, failed, openings };
 }
 
 async function warmBookingWatchBrowser(browser) {
