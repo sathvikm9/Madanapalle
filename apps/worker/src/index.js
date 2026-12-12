@@ -53,6 +53,12 @@ import {
 } from "./bms-testing.js";
 import { authenticateBookingRunner } from "./booking-runner-auth.js";
 import { usesServerCollection } from "./source-policy.js";
+import {
+  scheduleApiChanges,
+  scheduleApiForDate,
+  scheduleApiFutureBookings,
+  scheduleApiVenues
+} from "./schedule-api.js";
 
 const DASHBOARD_CACHE_TTL_SECONDS = 45;
 
@@ -89,6 +95,12 @@ function json(data, status = 200, origin = null) {
       ...corsHeaders(origin)
     }
   });
+}
+
+function scheduleJson(data, origin) {
+  const response = json(data, 200, origin);
+  response.headers.set("cache-control", "public, max-age=60, stale-while-revalidate=300");
+  return response;
 }
 
 async function bodyJson(request) {
@@ -199,6 +211,50 @@ async function route(request, env, origin, context) {
 
   if (request.method === "GET" && url.pathname === "/api/collector-status") {
     return json(await collectorHealthStatus(env.DB), 200, origin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/venues") {
+    return scheduleJson(scheduleApiVenues(), origin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/schedules") {
+    const date = String(url.searchParams.get("date") || "");
+    const venueCode = String(url.searchParams.get("venue") || url.searchParams.get("venueCode") || "ALL");
+    if (!validDate(date)) throw new RequestError("date must be a real YYYY-MM-DD date");
+    if (!dashboardVenueForCode(venueCode.toUpperCase())) throw new RequestError(`Venue ${venueCode} is not configured`);
+    return scheduleJson(await scheduleApiForDate(env.DB, { date, venue: venueCode }), origin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/future-bookings") {
+    const fromDate = String(url.searchParams.get("fromDate") || "");
+    const venueCode = String(url.searchParams.get("venue") || url.searchParams.get("venueCode") || "ALL");
+    const days = Number(url.searchParams.get("days") || 45);
+    if (fromDate && !validDate(fromDate)) throw new RequestError("fromDate must be a real YYYY-MM-DD date");
+    if (!dashboardVenueForCode(venueCode.toUpperCase())) throw new RequestError(`Venue ${venueCode} is not configured`);
+    if (!Number.isInteger(days) || days < 1 || days > 45) throw new RequestError("days must be an integer from 1 to 45");
+    return scheduleJson(await scheduleApiFutureBookings(env.DB, {
+      fromDate: fromDate || null,
+      days,
+      venue: venueCode
+    }), origin);
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/schedule-changes") {
+    const fromDate = String(url.searchParams.get("fromDate") || "");
+    const throughDate = String(url.searchParams.get("throughDate") || "");
+    const venueCode = String(url.searchParams.get("venue") || url.searchParams.get("venueCode") || "ALL");
+    const limit = Number(url.searchParams.get("limit") || 50);
+    if (fromDate && !validDate(fromDate)) throw new RequestError("fromDate must be a real YYYY-MM-DD date");
+    if (throughDate && !validDate(throughDate)) throw new RequestError("throughDate must be a real YYYY-MM-DD date");
+    if (fromDate && throughDate && fromDate > throughDate) throw new RequestError("fromDate must be on or before throughDate");
+    if (!dashboardVenueForCode(venueCode.toUpperCase())) throw new RequestError(`Venue ${venueCode} is not configured`);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RequestError("limit must be an integer from 1 to 100");
+    return scheduleJson(await scheduleApiChanges(env.DB, {
+      fromDate: fromDate || null,
+      throughDate: throughDate || null,
+      venue: venueCode,
+      limit
+    }), origin);
   }
 
   if (request.method === "POST" && url.pathname === "/api/agent/enroll") {

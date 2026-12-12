@@ -14,6 +14,17 @@ Configure the local computer not to sleep during theatre hours. Chrome must rema
 
 The `workers.dev` API is HTTPS by default.
 
+## MPLTalkies schedule API
+
+The Worker exposes a read-only, normalized schedule contract backed by the existing server-discovery tables. It never contacts a booking provider in response to a dashboard request and is limited to the six configured Madanapalle theatres.
+
+- `GET /api/venues`
+- `GET /api/schedules?date=YYYY-MM-DD&venueCode=ALL`
+- `GET /api/future-bookings?fromDate=YYYY-MM-DD&days=45&venueCode=ALL`
+- `GET /api/schedule-changes?fromDate=YYYY-MM-DD&throughDate=YYYY-MM-DD&limit=50`
+
+`venue` is accepted as an alias for `venueCode`. Schedule responses contain movie, date, time, session, language, format and provider metadata only; they intentionally exclude seats, collections, customer information and collector credentials. Responses are cached for one minute, and CORS remains restricted to the configured dashboard origins.
+
 ## Daily checks
 
 - `/health` is reachable.
