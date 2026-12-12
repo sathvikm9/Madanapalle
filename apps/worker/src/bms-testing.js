@@ -89,7 +89,18 @@ function bookingWatchEvents(shows = []) {
     .sort((left, right) => left.eventCode.localeCompare(right.eventCode));
 }
 
-export function classifyBookingOpenings(previousEvents, nextShows = []) {
+export function bookingRemovalIsActionable(showDate, showTime, now = new Date()) {
+  const date = String(showDate || "");
+  const match = String(showTime || "").trim().match(/^(\d{1,2}):(\d{2})\s*([AP]M)$/i);
+  const current = new Date(now);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !match || !Number.isFinite(current.getTime())) return true;
+  let hour = Number(match[1]) % 12;
+  if (match[3].toUpperCase() === "PM") hour += 12;
+  const start = new Date(`${date}T${String(hour).padStart(2, "0")}:${match[2]}:00+05:30`);
+  return !Number.isFinite(start.getTime()) || start.getTime() > current.getTime();
+}
+
+export function classifyBookingOpenings(previousEvents, nextShows = [], options = {}) {
   const nextEvents = bookingWatchEvents(nextShows);
   if (!Array.isArray(previousEvents)) return { baseline: true, events: nextEvents, openings: [] };
   const previous = new Map(previousEvents.map((event) => [String(event.eventCode || "").toUpperCase(), event]));
@@ -106,11 +117,14 @@ export function classifyBookingOpenings(previousEvents, nextShows = []) {
       .filter((time) => !nextSlots.has(`${String(event.eventCode || "").toUpperCase()}\u0000${time}`))
       .map((time) => ({ eventCode: event.eventCode, movieTitle: event.movieTitle, showTime: time }))
   );
-  if (removedSlots.length && nextEvents.length) {
+  const actionableRemoved = options.showDate
+    ? removedSlots.filter((show) => bookingRemovalIsActionable(options.showDate, show.showTime, options.now))
+    : removedSlots;
+  if (actionableRemoved.length && nextEvents.length) {
     return {
       baseline: false,
       events: nextEvents,
-      openings: [{ kind: "schedule_changed", removed: removedSlots, previous: previousEvents, next: nextEvents }]
+      openings: [{ kind: "schedule_changed", removed: actionableRemoved, previous: previousEvents, next: nextEvents }]
     };
   }
   for (const event of nextEvents) {
@@ -1684,7 +1698,8 @@ async function saveBookingWatchResult(env, target, shows, now, options = {}) {
   }
   const comparison = classifyBookingOpenings(
     previousEvents ?? (target.silentBaseline ? null : []),
-    shows
+    shows,
+    { showDate: target.showDate, now }
   );
   if (shows.length && options.persistDiscovery !== false) {
     await saveDiscovery(env.DB, venue, target.showDate, shows, now);

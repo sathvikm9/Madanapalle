@@ -18,6 +18,7 @@ import {
   bmsDiscoveryIsActionable,
   bmsBookingAlertsEnabled,
   bmsTestingEnabled,
+  bookingRemovalIsActionable,
   bookingWatchPlan,
   bookingWatchTargetDates,
   captureClusterReadyAt,
@@ -143,6 +144,35 @@ test("booking watcher baselines silently and detects dates, movies, and added sh
   assert.deepEqual(replaced.openings[0].removed, [
     { eventCode: "ET1", movieTitle: "Old Movie", showTime: "6:00 PM" }
   ]);
+});
+
+test("booking watcher silently expires past shows but still alerts for upcoming changes", () => {
+  const previous = [{
+    eventCode: "ET1",
+    movieTitle: "Movie One",
+    showTimes: ["06:00 PM", "09:00 PM"]
+  }];
+  const remaining = [{ eventCode: "ET1", movieTitle: "Movie One", showTimeLabel: "09:00 PM" }];
+
+  assert.equal(bookingRemovalIsActionable("2026-12-12", "06:00 PM", "2026-12-12T14:30:00.000Z"), false);
+  assert.equal(bookingRemovalIsActionable("2026-12-12", "09:00 PM", "2026-12-12T14:30:00.000Z"), true);
+  assert.deepEqual(classifyBookingOpenings(previous, remaining, {
+    showDate: "2026-12-12",
+    now: "2026-12-12T14:30:00.000Z"
+  }).openings, []);
+
+  const upcomingRemoval = classifyBookingOpenings(previous, [
+    { eventCode: "ET1", movieTitle: "Movie One", showTimeLabel: "06:00 PM" }
+  ], {
+    showDate: "2026-12-12",
+    now: "2026-12-12T12:00:00.000Z"
+  });
+  assert.equal(upcomingRemoval.openings[0].kind, "schedule_changed");
+  assert.deepEqual(upcomingRemoval.openings[0].removed, [{
+    eventCode: "ET1",
+    movieTitle: "Movie One",
+    showTime: "09:00 PM"
+  }]);
 });
 
 test("server discovery refreshes before a pending show without excessive polling", () => {
