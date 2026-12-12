@@ -203,12 +203,52 @@ test("keeps a movie running when today's detected shows have not started yet", (
       sold: null,
       collection_paise: null
     })
-  ]);
+  ], new Map(), "2026-10-23");
 
   assert.equal(movies[0].lastTrackedDate, "2026-10-23");
   assert.equal(movies[0].capturedShows, 1);
   assert.equal(movies[0].ticketsSold, 146);
   assert.equal(movies[0].collectionPaise, 1_450_000);
+  assert.equal(movies[0].isRunning, true);
+});
+
+test("does not let a stale farther-out schedule outrank today's replacement", () => {
+  const movies = buildAnalyticsCatalogMovies([
+    row({
+      movie_title: "O.M: Operation Mole",
+      movie_variant: "O.M: Operation Mole",
+      event_code: "OM",
+      venue_code: "SCM",
+      show_date: "2026-12-13",
+      start_at: "2026-12-13T05:30:00.000Z",
+      status: "scheduled",
+      snapshot_id: null
+    }),
+    row({
+      movie_title: "Mr. Bhaarath",
+      movie_variant: "Mr. Bhaarath",
+      event_code: "MRB",
+      venue_code: "SCM",
+      show_date: "2026-12-17",
+      start_at: "2026-12-17T05:30:00.000Z",
+      status: "scheduled",
+      snapshot_id: null
+    }),
+    row({
+      movie_title: "Oo Torture Prema",
+      movie_variant: "Oo Torture Prema",
+      event_code: "OTP",
+      venue_code: "SCM",
+      show_date: "2026-12-17",
+      start_at: "2026-12-17T12:30:00.000Z",
+      status: "scheduled",
+      snapshot_id: null
+    })
+  ], new Map(), "2026-12-13");
+
+  assert.equal(movies.find((movie) => movie.title === "O.M: Operation Mole").isRunning, true);
+  assert.equal(movies.find((movie) => movie.title === "Mr. Bhaarath").isRunning, false);
+  assert.equal(movies.find((movie) => movie.title === "Oo Torture Prema").isRunning, false);
 });
 
 test("catalog query includes detected future shows without adding them to gross", async () => {
@@ -263,6 +303,7 @@ test("catalog query includes detected future shows without adding them to gross"
   assert.doesNotMatch(movieQuery.sql, /start_at\s*<=/);
   assert.deepEqual(movieQuery.values, ["2026-08-21"]);
   assert.equal(catalog.movies[0].lastTrackedDate, "2026-10-23");
+  assert.equal(catalog.movies[0].isRunning, true);
   assert.equal(catalog.movies[0].capturedShows, 1);
   assert.equal(catalog.movies[0].collectionPaise, 1_450_000);
 });

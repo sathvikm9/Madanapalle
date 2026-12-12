@@ -248,6 +248,20 @@ test("orders running movies first and completed runs by highest gross", () => {
   ]);
 });
 
+test("uses the server's current-day running state instead of the furthest stale date", () => {
+  const movies = orderMoviesForPicker([
+    { title: "Mr. Bhaarath", collectionPaise: 0, lastTrackedDate: "2026-12-17", isRunning: false },
+    { title: "O.M: Operation Mole", collectionPaise: 10_000_000, lastTrackedDate: "2026-12-16", isRunning: true },
+    { title: "Oo Torture Prema", collectionPaise: 0, lastTrackedDate: "2026-12-17", isRunning: false }
+  ]);
+
+  assert.deepEqual(movies.map((movie) => movie.title), [
+    "O.M: Operation Mole",
+    "Mr. Bhaarath",
+    "Oo Torture Prema"
+  ]);
+});
+
 test("movie picker search supports direct, punctuation-free and small typo matches", () => {
   assert.equal(movieMatchesSearch("The Paradise", "parad"), true);
   assert.equal(movieMatchesSearch("Don't Trouble the Trouble", "dont trouble"), true);

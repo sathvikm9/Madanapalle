@@ -38,6 +38,13 @@ export function sortMoviesByGross(movies) {
 
 export function orderMoviesForPicker(movies) {
   const grossRanked = sortMoviesByGross(movies);
+  const hasAuthoritativeRunningState = grossRanked.some((movie) => typeof movie?.isRunning === "boolean");
+  if (hasAuthoritativeRunningState) {
+    return [
+      ...grossRanked.filter((movie) => movie?.isRunning),
+      ...grossRanked.filter((movie) => !movie?.isRunning)
+    ];
+  }
   const latestTrackedDate = grossRanked.reduce(
     (latest, movie) => movie?.lastTrackedDate > latest ? movie.lastTrackedDate : latest,
     ""

@@ -78,6 +78,7 @@ function savePreference(key, value) {
 
 function moviePickerStatus(movie, maxDate) {
   if (movie?.isReRelease) return "Re-release";
+  if (typeof movie?.isRunning === "boolean") return movie.isRunning ? "Running" : "Completed";
   return movie?.lastTrackedDate && movie.lastTrackedDate >= maxDate ? "Running" : "Completed";
 }
 

@@ -1,4 +1,4 @@
-import { canonicalMovieTitle, movieReleaseSchedule, movieTitleKey } from "@skct/core";
+import { canonicalMovieTitle, indiaDateCode, isoDateFromCode, movieReleaseSchedule, movieTitleKey } from "@skct/core";
 import { parseJson, resolveInternalMovieCodes } from "./logic.js";
 import { publicVenues, venueForCode } from "./venues.js";
 import { EFFECTIVE_SHOWS_CTE } from "./source-policy.js";
@@ -67,7 +67,7 @@ export function buildCapacityProfiles(rows) {
   );
 }
 
-export function buildAnalyticsCatalogMovies(rows, releaseDates = new Map()) {
+export function buildAnalyticsCatalogMovies(rows, releaseDates = new Map(), activeDate = null) {
   const movies = new Map();
   for (const show of canonicalShows(rows || [])) {
     const key = movieTitleKey(show.movieTitle);
@@ -79,13 +79,19 @@ export function buildAnalyticsCatalogMovies(rows, releaseDates = new Map()) {
       lastTrackedDate: show.show_date,
       capturedShows: 0,
       ticketsSold: 0,
-      collectionPaise: 0
+      collectionPaise: 0,
+      // Running means the title is on the authoritative schedule for the
+      // current India calendar day. A farther-out date can be stale while the
+      // booking watcher is rotating through future dates, so it must never be
+      // allowed to keep a replaced movie marked as Running.
+      isRunning: false
     };
     if (show.start_at < movie.firstTrackedStartAt) {
       movie.firstTrackedDate = show.show_date;
       movie.firstTrackedStartAt = show.start_at;
     }
     if (show.show_date > movie.lastTrackedDate) movie.lastTrackedDate = show.show_date;
+    if (activeDate && show.show_date === activeDate) movie.isRunning = true;
     if (show.status === "completed" && show.snapshot_id) {
       movie.capturedShows += 1;
       movie.ticketsSold += Number(show.sold || 0);
@@ -251,7 +257,11 @@ export async function analyticsCatalog(db, now = new Date()) {
     capacityProfiles: buildCapacityProfiles([...(result.results || [])].sort((left, right) =>
       String(right.captured_at || "").localeCompare(String(left.captured_at || ""))
     )),
-    movies: buildAnalyticsCatalogMovies(result.results || [], releaseDates)
+    movies: buildAnalyticsCatalogMovies(
+      result.results || [],
+      releaseDates,
+      isoDateFromCode(indiaDateCode(now))
+    )
   };
 }
 
