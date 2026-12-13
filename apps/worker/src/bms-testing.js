@@ -1,6 +1,7 @@
 import { calculateCollection, movieRunIsAvailable, movieTitleKey } from "@skct/core";
 import puppeteer from "@cloudflare/puppeteer";
 import { venueForCode } from "./venues.js";
+import { retainedMissSql } from "./source-policy.js";
 
 const BMS_BASE = "https://in.bookmyshow.com";
 const BMS_HOME = `${BMS_BASE}/explore/home/madanapalle`;
@@ -22,7 +23,7 @@ const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
 const CAPTURE_LEASE_MS = 180_000;
 const CAPTURE_EARLY_LEASE_MS = 45_000;
-const CAPTURE_BROWSER_RETRIES = 3;
+const CAPTURE_BROWSER_BACKOFF_MS = [0, 1_500, 3_500, 6_000, 12_000];
 const CAPTURE_CLAIM_SECOND = 45;
 const CAPTURE_RETRY_MS = 5_000;
 const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
@@ -620,6 +621,7 @@ async function launchBmsBrowser(env) {
     return await puppeteer.launch(env.BROWSER, { keep_alive: 120_000 });
   } catch (error) {
     throw new BmsUpstreamError(`Cloudflare could not start the BMS browser: ${error.message || error}`, {
+      status: error.status || error.response?.status || null,
       code: "browser_launch_failed",
       stage: "browser_launch"
     });
@@ -1461,7 +1463,7 @@ async function ensureStates(db, showDate, now) {
     "INSERT OR IGNORE INTO bms_testing_discovery_state (venue_code, show_date, next_attempt_at, updated_at) VALUES (?, ?, ?, ?)"
   ).bind(code, showDate, now, now)));
   const pending = await db.prepare(`SELECT shows.id, shows.venue_code, shows.cutoff_at,
-    shows.final_capture_at, jobs.id AS job_id, jobs.due_at, jobs.deadline_at, jobs.next_attempt_at
+    shows.final_capture_at, jobs.id AS job_id, jobs.due_at, jobs.deadline_at
     FROM bms_testing_shows shows
     JOIN bms_testing_capture_jobs jobs ON jobs.testing_show_id=shows.id AND jobs.phase='final'
     WHERE shows.show_date=? AND shows.is_current=1 AND jobs.status='pending'`).bind(showDate).all();
@@ -1469,7 +1471,7 @@ async function ensureStates(db, showDate, now) {
   for (const show of pending.results || []) {
     const captureWindow = serverCaptureWindow(show.venue_code, show.cutoff_at);
     if (show.final_capture_at === captureWindow.dueAt && show.due_at === captureWindow.dueAt &&
-        show.deadline_at === captureWindow.deadlineAt && show.next_attempt_at === captureWindow.dueAt) continue;
+        show.deadline_at === captureWindow.deadlineAt) continue;
     changes.push(
       db.prepare("UPDATE bms_testing_shows SET final_capture_at=?, updated_at=? WHERE id=?")
         .bind(captureWindow.dueAt, now, show.id),
@@ -1591,7 +1593,8 @@ async function discoverOne(env, showDate, now, options) {
   const started = new Date().toISOString();
   try {
     const shows = await discoverVenueFromService(env, venue.venueCode, showDate, now, options);
-    const watched = bmsBookingAlertsEnabled(env) && BMS_BOOKING_WATCH_VENUE_CODES.includes(venue.venueCode);
+    // Today's schedule comparison uses the collector's existing read, not a future scan.
+    const watched = showDate === indiaDate(new Date(now)) && BMS_BOOKING_WATCH_VENUE_CODES.includes(venue.venueCode);
     const watchResult = watched
       ? await saveBookingWatchResult(env, { venueCode: venue.venueCode, showDate, silentBaseline: true }, shows, now)
       : null;
@@ -2328,19 +2331,25 @@ async function releaseCaptureBatch(db, jobs, now, error) {
   }
 }
 
-async function launchCaptureBrowser(env, jobs) {
+// A new cron tick may be too late. Retry transient startup errors once per
+// cluster (not per theatre), while at least one job still has time to run.
+export async function launchCaptureBrowser(env, jobs, { launch = launchBmsBrowser, wait = sleep, clock = Date.now } = {}) {
   let lastError;
-  const deadline = Math.min(...jobs.map((job) => new Date(job.job_deadline_at).getTime()));
-  for (let attempt = 1; attempt <= CAPTURE_BROWSER_RETRIES; attempt += 1) {
+  const deadline = Math.max(...jobs.map((job) => new Date(job.job_deadline_at).getTime()));
+  for (const delay of CAPTURE_BROWSER_BACKOFF_MS) {
+    if (clock() + delay >= deadline) break;
+    if (delay) await wait(delay);
+    if (clock() >= deadline) break;
     try {
-      return await launchBmsBrowser(env);
+      return await launch(env);
     } catch (error) {
+      if ([401, 403, 429].includes(Number(error.status)) || /quota|rate limit|daily limit/i.test(error.message)) throw error;
       lastError = error;
-      if (attempt >= CAPTURE_BROWSER_RETRIES || Date.now() + 1_500 >= deadline) break;
-      await sleep(1_500);
     }
   }
-  throw lastError;
+  throw lastError || new BmsUpstreamError("Capture window expired before browser launch", {
+    code: "capture_window_expired", stage: "browser_launch"
+  });
 }
 
 async function captureWorkIsProtected(db, now) {
@@ -2508,9 +2517,9 @@ export async function runBmsTestingScheduler(env, options = {}) {
   // browser minutes immediately before the one-minute capture window.
   const protectedCapture = captures.length || await captureWorkIsProtected(env.DB, now.toISOString());
   const discovery = protectedCapture ? null : await discoverOne(env, showDate, now.toISOString(), options);
-  // Sai Chitra uses one minimal frontier page on its own cadence and reserved
-  // budget. The heavier BMS rotation stops at eight minutes, leaving the final
-  // free-tier allowance for District booking-open alerts and seat captures.
+  if (!bmsBookingAlertsEnabled(env)) {
+    return { enabled: true, showDate, discovery, captures, districtBookingWatch: null, bookingWatch: null };
+  }
   const districtBookingWatch = protectedCapture || discovery
     ? null
     : await runDistrictBookingWatch(env, now, options);
@@ -2567,7 +2576,7 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
     LEFT JOIN snapshots ps ON ps.id=(SELECT captured.id FROM snapshots captured WHERE captured.show_id=prod.id
       ORDER BY captured.is_final DESC, captured.captured_at DESC LIMIT 1)
     WHERE test.show_date=? ${filter}
-      AND (test.is_current=1 OR fin.id IS NOT NULL)
+      AND (test.is_current=1 OR fin.id IS NOT NULL OR ${retainedMissSql("test")})
       AND test.id=(SELECT latest.id FROM bms_testing_shows latest
         WHERE latest.venue_code=test.venue_code AND latest.show_date=test.show_date
           AND latest.start_at=test.start_at
@@ -2578,6 +2587,7 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
               WHERE latest_snapshot.testing_show_id=latest.id
                 AND latest_snapshot.phase='final'
             )
+            OR ${retainedMissSql("latest")}
           )
         ORDER BY latest.id DESC LIMIT 1)
     ORDER BY test.start_at, CASE test.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END`)

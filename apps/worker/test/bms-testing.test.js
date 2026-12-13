@@ -32,6 +32,7 @@ import {
   executeCaptureCluster,
   fetchBmsTestingCapture,
   fetchDistrictTheatreSchedule,
+  launchCaptureBrowser,
   normalizeServiceShows,
   nextBmsDiscoveryAt,
   parseBmsSeatCategories,
@@ -46,6 +47,38 @@ import {
 import { venueForCode } from "../src/venues.js";
 
 const KEY = "12345678901234567890123456789012";
+
+test("one browser recovers a three-show cutoff after three transient startup failures", async () => {
+  const jobs = ["ASRM", "RTDM", "SUTD"].map(venue_code => ({ venue_code, job_deadline_at: 45_000 }));
+  let now = 0;
+  const starts = [];
+  const browser = {};
+  const result = await launchCaptureBrowser({}, jobs, {
+    clock: () => now, wait: async ms => { now += ms; },
+    launch: async () => {
+      starts.push(now);
+      if (starts.length <= 3) throw new Error("temporary launch failure");
+      return browser;
+    }
+  });
+  assert.equal(result, browser);
+  assert.deepEqual(starts, [0, 1500, 5000, 11000]);
+});
+
+test("browser starts stop at the deadline and do not retry quota errors", async () => {
+  for (const status of [503, 429, 403]) {
+    let now = 0;
+    const starts = [];
+    await assert.rejects(launchCaptureBrowser({}, [{ job_deadline_at: 5000 }], {
+      clock: () => now, wait: async ms => { now += ms; },
+      launch: async () => {
+        starts.push(now);
+        throw Object.assign(new Error("launch failed"), { status });
+      }
+    }), /launch failed/);
+    assert.deepEqual(starts, status === 503 ? [0, 1500] : [0]);
+  }
+});
 const seatTokens = (code, status, count, start = 1) => Array.from({ length: count }, (_, index) => `${code}${status}${start + index}+x`);
 const layout = () => `BALCONY:A:BA:1|RESERVED:B:RE:2|FIRST CLASS:C:FC:3|SECOND CLASS:D:SC:4||1:A:${[
   ...seatTokens("A", 1, 100), ...seatTokens("A", 2, 32, 101), ...seatTokens("A", 0, 3, 900)

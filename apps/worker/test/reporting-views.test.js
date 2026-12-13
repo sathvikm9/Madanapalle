@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { EFFECTIVE_SHOWS_CTE, EFFECTIVE_SCHEDULES_CTE } from "../src/source-policy.js";
 
 const sqliteAvailable = spawnSync("sqlite3", ["--version"], { encoding: "utf8" }).status === 0;
 const testIfSqlite = sqliteAvailable ? test : test.skip;
@@ -17,18 +18,41 @@ function sqlite(databasePath, sql, args = []) {
   });
 }
 
+function migrationSql() {
+  const directory = path.join(workerDirectory, "migrations");
+  return readdirSync(directory).filter(name => name.endsWith(".sql")).sort()
+    .map(name => readFileSync(path.join(directory, name), "utf8")).join("\n");
+}
+
+testIfSqlite("retain dropped attempted misses without replacing current or captured shows", () => {
+  const fixture = `
+    WITH slots(id, code, current) AS (VALUES
+      (1,'RTDM',0), (2,'SUTD',0), (3,'SKMD',1), (4,'SKMD',0), (5,'ASRM',0), (6,'ASRM',0))
+    INSERT INTO bms_testing_shows (id,natural_key,venue_code,venue_name,show_date,show_date_code,
+      show_time_code,show_time_label,start_at,cutoff_at,capture_at,final_capture_at,session_id,
+      event_code,movie_title,is_current,discovered_at,last_seen_at,created_at,updated_at)
+    SELECT id,'key'||id,code,code,'2026-12-13','20261213','1800','06:00 PM',
+      '2026-12-13T12:30:00Z','cutoff','due','due',id,'event','Movie '||id,current,'a','a','a','a' FROM slots;
+    INSERT INTO bms_testing_capture_jobs (testing_show_id,phase,due_at,deadline_at,next_attempt_at,
+      status,attempts,created_at,updated_at)
+    SELECT id,'final','due','deadline','next','failed',id<>2,'a','a' FROM bms_testing_shows WHERE id IN (1,2,4,6);
+    INSERT INTO bms_testing_snapshots (testing_show_id,phase,captured_at,capacity,available,sold,
+      collection_paise,occupancy_percent,categories_json,created_at)
+    VALUES (5,'final','a',100,70,30,300000,30,'[]','a');
+  `;
+  const result = sqlite(":memory:", `${migrationSql()}\n${fixture}
+    WITH ${EFFECTIVE_SHOWS_CTE}, ${EFFECTIVE_SCHEDULES_CTE}
+    SELECT s.movie_title, e.status, e.sold, e.collection_paise FROM effective_schedules s
+    LEFT JOIN effective_shows e USING(movie_title) ORDER BY s.movie_title;`);
+  assert.equal(result.trim(), "Movie 1|missed||\nMovie 3|scheduled||\nMovie 5|completed|30|300000");
+});
+
 testIfSqlite("reporting migration exposes readable results and uses the application snapshot rule", () => {
   const directory = mkdtempSync(path.join(tmpdir(), "collection-reporting-"));
   const databasePath = path.join(directory, "reporting.sqlite");
 
   try {
-    const migrationDirectory = path.join(workerDirectory, "migrations");
-    const migrations = readdirSync(migrationDirectory)
-      .filter((name) => name.endsWith(".sql"))
-      .sort()
-      .map((name) => readFileSync(path.join(migrationDirectory, name), "utf8"))
-      .join("\n");
-    sqlite(databasePath, migrations);
+    sqlite(databasePath, migrationSql());
 
     sqlite(databasePath, `
       INSERT INTO shows (

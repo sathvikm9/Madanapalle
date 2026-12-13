@@ -182,6 +182,9 @@ async function route(request, env, origin, context) {
 
   if (request.method === "POST" && url.pathname === "/api/internal/booking-runner/results") {
     const raw = await authenticateBookingRunner(request, env);
+    if (!bmsBookingAlertsEnabled(env)) {
+      throw new RequestError("Booking alerts are disabled", 503, "booking_alerts_disabled");
+    }
     let payload;
     try { payload = JSON.parse(raw); }
     catch { throw new RequestError("Runner body must be valid JSON", 400, "invalid_runner_body"); }
