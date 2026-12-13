@@ -1,7 +1,6 @@
 import { calculateCollection, movieRunIsAvailable, movieTitleKey } from "@skct/core";
 import puppeteer from "@cloudflare/puppeteer";
 import { venueForCode } from "./venues.js";
-import { retainedMissSql } from "./source-policy.js";
 
 const BMS_BASE = "https://in.bookmyshow.com";
 const BMS_HOME = `${BMS_BASE}/explore/home/madanapalle`;
@@ -2576,7 +2575,7 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
     LEFT JOIN snapshots ps ON ps.id=(SELECT captured.id FROM snapshots captured WHERE captured.show_id=prod.id
       ORDER BY captured.is_final DESC, captured.captured_at DESC LIMIT 1)
     WHERE test.show_date=? ${filter}
-      AND (test.is_current=1 OR fin.id IS NOT NULL OR ${retainedMissSql("test")})
+      AND (test.is_current=1 OR fin.id IS NOT NULL)
       AND test.id=(SELECT latest.id FROM bms_testing_shows latest
         WHERE latest.venue_code=test.venue_code AND latest.show_date=test.show_date
           AND latest.start_at=test.start_at
@@ -2587,7 +2586,6 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
               WHERE latest_snapshot.testing_show_id=latest.id
                 AND latest_snapshot.phase='final'
             )
-            OR ${retainedMissSql("latest")}
           )
         ORDER BY latest.id DESC LIMIT 1)
     ORDER BY test.start_at, CASE test.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END`)

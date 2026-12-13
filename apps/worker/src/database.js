@@ -7,7 +7,7 @@ import {
   reconcileHistoricalScheduleChanges
 } from "@skct/core";
 import { parseJson, RequestError, resolveInternalMovieCodes } from "./logic.js";
-import { EFFECTIVE_SCHEDULES_CTE, lowCountAdjustment, retainedMissSql } from "./source-policy.js";
+import { EFFECTIVE_SCHEDULES_CTE, lowCountAdjustment } from "./source-policy.js";
 import { dashboardVenueForCode, publicVenues, venueForCode } from "./venues.js";
 
 const UPSERT_SHOW = `
@@ -749,7 +749,6 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
              WHERE candidate_snapshot.testing_show_id=candidate.id
                AND candidate_snapshot.phase='final'
            )
-           OR ${retainedMissSql("candidate")}
          )
        ORDER BY candidate.id DESC LIMIT 1
      )
@@ -816,7 +815,7 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
       LEFT JOIN bms_testing_capture_jobs server_jobs
         ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
       WHERE ${serverWhere}
-        AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL OR ${retainedMissSql("server_shows")})
+        AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL)
         AND server_shows.id=(SELECT latest.id FROM bms_testing_shows latest
           WHERE latest.venue_code=server_shows.venue_code
             AND latest.show_date=server_shows.show_date
@@ -828,7 +827,6 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
                 WHERE latest_snapshot.testing_show_id=latest.id
                   AND latest_snapshot.phase='final'
               )
-              OR ${retainedMissSql("latest")}
             )
           ORDER BY latest.id DESC LIMIT 1)
         AND NOT EXISTS (SELECT 1 FROM shows production

@@ -43,24 +43,6 @@ const SERVER_LOW_COUNT_SQL = `(
     AND server_snapshots.sold<${BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS})
 )`;
 
-// Providers drop elapsed sessions. Keep an attempted miss in the audit, but
-// never let it resurrect a cancelled slot or displace a replacement/final.
-export function retainedMissSql(alias) {
-  return `(EXISTS (
-    SELECT 1 FROM bms_testing_capture_jobs miss
-    WHERE miss.testing_show_id=${alias}.id AND miss.phase='final'
-      AND miss.status='failed' AND miss.attempts>0
-  ) AND NOT EXISTS (
-    SELECT 1 FROM bms_testing_shows other
-    WHERE other.venue_code=${alias}.venue_code AND other.show_date=${alias}.show_date
-      AND other.start_at=${alias}.start_at AND other.id<>${alias}.id
-      AND (other.is_current=1 OR EXISTS (
-        SELECT 1 FROM bms_testing_snapshots result
-        WHERE result.testing_show_id=other.id AND result.phase='final'
-      ))
-  ))`;
-}
-
 // Lightweight companion to EFFECTIVE_SHOWS_CTE for schedule-only lookups.
 // It follows the identical Chrome/server boundary without joining snapshots,
 // keeping dashboard movie-run labels inexpensive on D1.
@@ -81,7 +63,6 @@ export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
         WHERE retained_snapshot.testing_show_id=server_shows.id
           AND retained_snapshot.phase='final'
       )
-      OR ${retainedMissSql("server_shows")}
     )
     AND server_shows.id=(
       SELECT latest.id FROM bms_testing_shows latest
@@ -95,7 +76,6 @@ export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
             WHERE latest_snapshot.testing_show_id=latest.id
               AND latest_snapshot.phase='final'
           )
-          OR ${retainedMissSql("latest")}
         )
       ORDER BY latest.id DESC LIMIT 1
     )
@@ -212,7 +192,7 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
   LEFT JOIN bms_testing_capture_jobs server_jobs
     ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
   WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
-    AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL OR ${retainedMissSql("server_shows")})
+    AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL)
     AND server_shows.id=(
       SELECT latest.id FROM bms_testing_shows latest
       WHERE latest.venue_code=server_shows.venue_code
@@ -225,7 +205,6 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
             WHERE latest_snapshot.testing_show_id=latest.id
               AND latest_snapshot.phase='final'
           )
-          OR ${retainedMissSql("latest")}
         )
       ORDER BY latest.id DESC LIMIT 1
     )
