@@ -21,6 +21,8 @@ const DISCOVERY_RETRY_MS = 2 * 60 * 60_000;
 const RATE_LIMIT_RETRY_MS = 30 * 60_000;
 const MAX_CAPTURES_PER_RUN = 8;
 const CAPTURE_LEASE_MS = 180_000;
+const CAPTURE_EARLY_LEASE_MS = 45_000;
+const CAPTURE_BROWSER_RETRIES = 3;
 const CAPTURE_CLAIM_SECOND = 45;
 const CAPTURE_RETRY_MS = 5_000;
 const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
@@ -226,6 +228,18 @@ export function bmsCaptureClaimHorizon(reservedThrough, now = new Date()) {
     throw new TypeError("Invalid capture claim horizon");
   }
   return new Date(Math.max(current.getTime(), reserved.getTime())).toISOString();
+}
+
+export function captureReservationLeaseExpiresAt(job, now = new Date()) {
+  const current = new Date(now);
+  const ready = new Date(bmsCaptureReadyAt(job));
+  if (!Number.isFinite(current.getTime()) || !Number.isFinite(ready.getTime())) {
+    throw new TypeError("Invalid capture reservation time");
+  }
+  const leaseMs = ready.getTime() - current.getTime() > 30_000
+    ? CAPTURE_EARLY_LEASE_MS
+    : CAPTURE_LEASE_MS;
+  return new Date(current.getTime() + leaseMs).toISOString();
 }
 
 export function serverCaptureWindow(venueCode, cutoffAt) {
@@ -735,6 +749,25 @@ async function fetchDistrictTheatreScheduleBrowser(env, venue, showDate, options
   }, options.browser);
 }
 
+async function probeDistrictTheatreScheduleBrowser(env, venue, showDate, options = {}) {
+  const url = new URL(venue.districtUrl);
+  url.searchParams.set("fromdate", showDate);
+  return withDistrictBrowser(env, async (page) => {
+    const response = await page.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 20_000 });
+    const html = await page.content();
+    assertBrowserPage(html, response?.status(), `${venue.shortName} future-date request`, "District");
+    const availableDates = parseDistrictAvailableDates(html, venue);
+    let shows;
+    try {
+      shows = parseDistrictTheatreSchedule(html, venue, showDate, options.now || new Date());
+    } catch (error) {
+      if (options.allowMissingSchedule && error?.code === "schedule_missing") shows = [];
+      else throw error;
+    }
+    return { availableDates, shows };
+  }, options.browser);
+}
+
 export async function fetchDistrictTheatreSchedule(venue, showDate, options = {}) {
   if (venue?.venueCode !== "SCM") {
     throw new BmsUpstreamError("Direct District schedule discovery is approved only for Sai Chitra", {
@@ -1054,12 +1087,17 @@ function districtNextData(html) {
   }
 }
 
-function districtCinemaPayload(state, venue, showDate) {
-  const sources = [
+function districtCinemaSources(state) {
+  return [
     state?.props?.pageProps?.initialState?.movies?.cinemaSessions,
     state?.props?.pageProps?.data?.serverState?.cinemaSessions,
+    state?.props?.pageProps?.data?.serverState,
     state?.props?.pageProps?.initialState?.cinemaSessions
   ];
+}
+
+function districtCinemaPayload(state, venue, showDate) {
+  const sources = districtCinemaSources(state);
   const key = `${venue.cinemaId}${showDate}`;
   for (const source of sources) {
     if (!source || typeof source !== "object") continue;
@@ -1076,6 +1114,45 @@ function districtCinemaPayload(state, venue, showDate) {
     code: "schedule_missing",
     stage: "district_schedule"
   });
+}
+
+export function parseDistrictAvailableDates(html, venue) {
+  if (venue?.venueCode !== "SCM" || !venue.cinemaId) {
+    throw new BmsUpstreamError("District available-date discovery is approved only for Sai Chitra", {
+      code: "venue_not_approved",
+      stage: "district_schedule"
+    });
+  }
+  const state = districtNextData(html);
+  const dates = new Set();
+  for (const source of districtCinemaSources(state)) {
+    if (!source || typeof source !== "object") continue;
+    for (const payload of Object.values(source)) {
+      if (String(payload?.meta?.cinema?.id || "") !== String(venue.cinemaId)) continue;
+      for (const date of payload?.data?.sessionDates || []) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) dates.add(String(date));
+      }
+      for (const session of payload?.pageData?.sessions || []) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(session?.showDate || ""))) dates.add(String(session.showDate));
+      }
+      for (const group of payload?.arrangedSessions || payload?.pageData?.arrangedSessions || []) {
+        for (const session of group?.sessions || []) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(String(session?.showDate || ""))) dates.add(String(session.showDate));
+        }
+      }
+    }
+  }
+  return [...dates].sort();
+}
+
+export function districtNewFutureDates(availableDates, knownDates, today, frontierDate, limit = 7) {
+  const known = new Set(knownDates || []);
+  return [...new Set(availableDates || [])]
+    .filter((showDate) => showDate > today)
+    .filter((showDate) => validRunnerDate(showDate, today))
+    .filter((showDate) => showDate !== frontierDate && !known.has(showDate))
+    .sort()
+    .slice(0, Math.max(0, limit));
 }
 
 function districtUtcDate(value, field) {
@@ -2004,25 +2081,69 @@ async function runDistrictBookingWatch(env, nowDate, options = {}) {
   const browser = await launchBmsBrowser(env);
   let results;
   try {
-    results = await Promise.all(targets.map(async (target) => {
+    const venue = venueForCode("SCM");
+    const frontier = targets[0] || null;
+    const probe = frontier
+      ? await probeDistrictTheatreScheduleBrowser(env, venue, frontier.showDate, {
+        ...options,
+        now: nowDate,
+        allowMissingSchedule: true,
+        browser
+      })
+      : { availableDates: [], shows: [] };
+    const knownResult = await env.DB.prepare(`SELECT DISTINCT show_date
+      FROM bms_testing_shows WHERE venue_code='SCM' AND show_date>? AND is_current=1`)
+      .bind(today).all();
+    const knownDates = (knownResult.results || []).map((row) => row.show_date);
+    const newlyAvailableDates = districtNewFutureDates(
+      probe.availableDates,
+      knownDates,
+      today,
+      frontier?.showDate
+    );
+    const expandedTargets = [
+      ...(frontier ? [frontier] : []),
+      ...newlyAvailableDates.map((showDate) => ({
+        venueCode: "SCM",
+        showDate,
+        silentBaseline: false
+      }))
+    ];
+    results = [];
+    for (const target of expandedTargets) {
       try {
-        const shows = await fetchDistrictTheatreScheduleBrowser(env, venueForCode("SCM"), target.showDate, {
-          ...options,
-          now: nowDate,
-          allowMissingSchedule: true,
-          browser
-        });
+        const shows = target.showDate === frontier?.showDate
+          ? probe.shows
+          : await fetchDistrictTheatreScheduleBrowser(env, venue, target.showDate, {
+            ...options,
+            now: nowDate,
+            allowMissingSchedule: true,
+            browser
+          });
         const saved = await saveBookingWatchResult(env, target, shows, now);
-        return { ...target, status: "succeeded", shows: shows.length, ...saved };
+        results.push({
+          ...target,
+          status: "succeeded",
+          shows: shows.length,
+          ...(target.showDate === frontier?.showDate ? { availableDates: probe.availableDates } : {}),
+          ...saved
+        });
       } catch (error) {
-        return {
+        results.push({
           ...target,
           status: "failed",
           error: String(error?.message || error),
           errorCode: error?.code || "district_booking_watch_failed"
-        };
+        });
       }
-    }));
+    }
+  } catch (error) {
+    results = [{
+      ...(targets[0] || { venueCode: "SCM", showDate: addIndiaDays(today, 1) }),
+      status: "failed",
+      error: String(error?.message || error),
+      errorCode: error?.code || "district_booking_watch_failed"
+    }];
   } finally {
     await browser.close();
   }
@@ -2170,11 +2291,65 @@ async function claimCaptureBatch(db, now, claimThrough = now, limit = MAX_CAPTUR
     LIMIT ?`).bind(claimThrough, now, limit).all();
   const claimed = [];
   for (const job of result.results || []) {
-    const changed = await db.prepare("UPDATE bms_testing_capture_jobs SET status='running', lease_expires_at=?, attempts=attempts+1, updated_at=? WHERE id=? AND status='pending'")
-      .bind(addMs(now, CAPTURE_LEASE_MS), now, job.job_id).run();
-    if (Number(changed.meta?.changes || 0)) claimed.push(job);
+    const leaseExpiresAt = captureReservationLeaseExpiresAt(job, now);
+    const changed = await db.prepare("UPDATE bms_testing_capture_jobs SET status='running', lease_expires_at=?, updated_at=? WHERE id=? AND status='pending'")
+      .bind(leaseExpiresAt, now, job.job_id).run();
+    if (Number(changed.meta?.changes || 0)) {
+      claimed.push({ ...job, job_claim_lease_expires_at: leaseExpiresAt });
+    }
   }
   return claimed;
+}
+
+async function renewCaptureBatch(db, jobs, now) {
+  const owned = [];
+  for (const job of jobs) {
+    const leaseExpiresAt = addMs(now, CAPTURE_LEASE_MS);
+    const changed = await db.prepare(`UPDATE bms_testing_capture_jobs SET
+      lease_expires_at=?, attempts=attempts+1, updated_at=?
+      WHERE id=? AND status='running' AND lease_expires_at=?`).bind(
+      leaseExpiresAt, now, job.job_id, job.job_claim_lease_expires_at
+    ).run();
+    if (Number(changed.meta?.changes || 0)) {
+      owned.push({ ...job, job_claim_lease_expires_at: leaseExpiresAt });
+    }
+  }
+  return owned;
+}
+
+async function releaseCaptureBatch(db, jobs, now, error) {
+  for (const job of jobs) {
+    await db.prepare(`UPDATE bms_testing_capture_jobs SET status='pending', lease_expires_at=NULL,
+      next_attempt_at=?, last_error=?, updated_at=?
+      WHERE id=? AND status='running' AND lease_expires_at=?`).bind(
+      now, String(error?.message || error).slice(0, 1000), now,
+      job.job_id, job.job_claim_lease_expires_at
+    ).run();
+  }
+}
+
+async function launchCaptureBrowser(env, jobs) {
+  let lastError;
+  const deadline = Math.min(...jobs.map((job) => new Date(job.job_deadline_at).getTime()));
+  for (let attempt = 1; attempt <= CAPTURE_BROWSER_RETRIES; attempt += 1) {
+    try {
+      return await launchBmsBrowser(env);
+    } catch (error) {
+      lastError = error;
+      if (attempt >= CAPTURE_BROWSER_RETRIES || Date.now() + 1_500 >= deadline) break;
+      await sleep(1_500);
+    }
+  }
+  throw lastError;
+}
+
+async function captureWorkIsProtected(db, now) {
+  const protectedThrough = addMs(now, 3 * 60_000);
+  const row = await db.prepare(`SELECT 1 AS protected FROM bms_testing_capture_jobs jobs
+    JOIN bms_testing_shows shows ON shows.id=jobs.testing_show_id
+    WHERE jobs.status IN ('pending','running') AND jobs.deadline_at>=? AND jobs.due_at<=?
+      AND shows.is_current=1 LIMIT 1`).bind(now, protectedThrough).first();
+  return Boolean(row?.protected);
 }
 
 async function runCaptureJob(env, job, options, browser, reservedAt) {
@@ -2280,12 +2455,41 @@ async function runCaptures(env, nowDate, options) {
       const clusterReadyAt = captureClusterReadyAt(jobs);
       const clusterWaitMs = bmsCaptureWaitMs(clusterReadyAt, new Date());
       if (clusterWaitMs) await sleep(clusterWaitMs);
-      if (!browser && internalCaptureService(env) && env.BROWSER) browser = await launchBmsBrowser(env);
-      const results = await executeCaptureCluster(jobs, (job) =>
+      const renewedAt = new Date().toISOString();
+      const ownedJobs = await renewCaptureBatch(env.DB, jobs, renewedAt);
+      attempts += jobs.length;
+      if (!ownedJobs.length) continue;
+      try {
+        if (!browser && internalCaptureService(env) && env.BROWSER) {
+          browser = await launchCaptureBrowser(env, ownedJobs);
+        }
+      } catch (error) {
+        const failedAt = new Date().toISOString();
+        await releaseCaptureBatch(env.DB, ownedJobs, failedAt, error);
+        for (const job of ownedJobs) {
+          await logRun(env.DB, {
+            type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
+            phase: job.job_phase, status: "retrying", attempt: Number(job.job_attempts || 0) + 1,
+            started: renewedAt, finished: failedAt, errorCode: error.code, error: error.message,
+            details: {
+              stage: error.stage || "browser_launch",
+              durationMs: elapsedMs(renewedAt, failedAt),
+              dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, renewedAt)),
+              reservedAt: claimNow,
+              dueAt: job.job_due_at,
+              deadlineAt: job.job_deadline_at,
+              retry: true,
+              nextAttemptAt: failedAt,
+              transport: "cloudflare_browser"
+            }
+          });
+        }
+        break;
+      }
+      const results = await executeCaptureCluster(ownedJobs, (job) =>
         runCaptureJob(env, job, options, browser, claimNow)
       );
       output.push(...results);
-      attempts += jobs.length;
     }
   } finally {
     if (browser) await browser.close();
@@ -2302,12 +2506,17 @@ export async function runBmsTestingScheduler(env, options = {}) {
   // A due final capture always owns the browser invocation. This prevents a
   // routine discovery launch from consuming the Free-plan launch slot or
   // browser minutes immediately before the one-minute capture window.
-  const discovery = captures.length ? null : await discoverOne(env, showDate, now.toISOString(), options);
+  const protectedCapture = captures.length || await captureWorkIsProtected(env.DB, now.toISOString());
+  const discovery = protectedCapture ? null : await discoverOne(env, showDate, now.toISOString(), options);
   // Sai Chitra uses one minimal frontier page on its own cadence and reserved
   // budget. The heavier BMS rotation stops at eight minutes, leaving the final
   // free-tier allowance for District booking-open alerts and seat captures.
-  const districtBookingWatch = await runDistrictBookingWatch(env, now, options);
-  const bookingWatch = captures.length || discovery ? null : await runBookingWatch(env, now, options);
+  const districtBookingWatch = protectedCapture || discovery
+    ? null
+    : await runDistrictBookingWatch(env, now, options);
+  const bookingWatch = protectedCapture || discovery || districtBookingWatch
+    ? null
+    : await runBookingWatch(env, now, options);
   return { enabled: true, showDate, discovery, captures, districtBookingWatch, bookingWatch };
 }
 

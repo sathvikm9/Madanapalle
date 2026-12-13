@@ -25,8 +25,10 @@ import {
   bookingWatchTargetDates,
   futureEmptyObservationState,
   captureClusterReadyAt,
+  captureReservationLeaseExpiresAt,
   classifyBookingOpenings,
   decryptBmsSeatLayout,
+  districtNewFutureDates,
   executeCaptureCluster,
   fetchBmsTestingCapture,
   fetchDistrictTheatreSchedule,
@@ -35,6 +37,7 @@ import {
   parseBmsSeatCategories,
   parseBmsTheatreSchedule,
   parseDistrictSeatCategories,
+  parseDistrictAvailableDates,
   parseDistrictTheatreSchedule,
   parseBmsReleaseDateText,
   serverCaptureWindow,
@@ -106,6 +109,7 @@ test("Sai Chitra schedule watcher reads District directly without Chromium", asy
   const state = { props: { pageProps: { initialState: { movies: { cinemaSessions: {
     "49032026-11-29": {
       meta: { cinema: { id: 4903 } },
+      data: { sessionDates: ["2026-11-29", "2026-12-02", "2026-12-05"] },
       arrangedSessions: [{
         entityName: "Test Movie",
         data: { name: "Test Movie", contentId: 1, lang: "Telugu", formatGroupIds: ["fmt"] },
@@ -135,6 +139,18 @@ test("Sai Chitra schedule watcher reads District directly without Chromium", asy
   assert.match(requestedUrl, /fromdate=2026-11-29/);
   assert.equal(shows.length, 1);
   assert.equal(shows[0].venueCode, "SCM");
+  assert.deepEqual(parseDistrictAvailableDates(html, venueForCode("SCM")), [
+    "2026-11-29", "2026-12-02", "2026-12-05"
+  ]);
+});
+
+test("Sai Chitra watcher detects non-contiguous newly opened future dates", () => {
+  assert.deepEqual(districtNewFutureDates(
+    ["2026-12-16", "2026-12-20", "2026-12-23"],
+    ["2026-12-16"],
+    "2026-12-12",
+    "2026-12-17"
+  ), ["2026-12-20", "2026-12-23"]);
 });
 
 test("booking watcher always checks the frontier and rotates older future dates", () => {
@@ -300,6 +316,21 @@ test("minute cron reserves two ticks early and waits for the exact due time", ()
   );
 });
 
+test("an early capture reservation expires in time for the next cron to take over", () => {
+  const job = {
+    job_due_at: "2026-12-13T12:50:00.000Z",
+    job_next_attempt_at: "2026-12-13T12:50:00.000Z"
+  };
+  assert.equal(
+    captureReservationLeaseExpiresAt(job, "2026-12-13T12:48:56.000Z"),
+    "2026-12-13T12:49:41.000Z"
+  );
+  assert.equal(
+    captureReservationLeaseExpiresAt(job, "2026-12-13T12:49:40.000Z"),
+    "2026-12-13T12:52:40.000Z"
+  );
+});
+
 test("a retry waits for its retry time without delaying the rest of the cutoff cluster", () => {
   assert.equal(bmsCaptureReadyAt({
     job_due_at: "2026-12-05T15:59:30.000Z",
@@ -363,8 +394,12 @@ test("the scheduler claims the whole cutoff cluster and captures it concurrently
   const source = fs.readFileSync(new URL("../src/bms-testing.js", import.meta.url), "utf8");
   assert.match(source, /async function claimCaptureBatch/);
   assert.match(source, /LIMIT \?`\)\.bind\(claimThrough, now, limit\)\.all\(\)/);
-  assert.match(source, /executeCaptureCluster\(jobs/);
-  assert.match(source, /if \(clusterWaitMs\) await sleep\(clusterWaitMs\);[\s\S]*if \(!browser[\s\S]*browser = await launchBmsBrowser\(env\)/);
+  assert.match(source, /executeCaptureCluster\(ownedJobs/);
+  assert.match(source, /renewCaptureBatch\(env\.DB, jobs/);
+  assert.match(source, /launchCaptureBrowser\(env, ownedJobs\)/);
+  assert.match(source, /captureWorkIsProtected\(env\.DB/);
+  assert.match(source, /protectedCapture \|\| discovery[\s\S]*runDistrictBookingWatch/);
+  assert.match(source, /if \(clusterWaitMs\) await sleep\(clusterWaitMs\);[\s\S]*renewCaptureBatch\(env\.DB, jobs[\s\S]*launchCaptureBrowser\(env, ownedJobs\)/);
   assert.match(source, /separate pages in one browser/);
   assert.match(source, /DELETE FROM bms_testing_capture_jobs[\s\S]*is_current=0/);
   assert.doesNotMatch(source, /CAPTURE_SPACING_MS/);
