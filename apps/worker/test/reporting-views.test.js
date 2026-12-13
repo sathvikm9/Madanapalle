@@ -24,7 +24,7 @@ function migrationSql() {
     .map(name => readFileSync(path.join(directory, name), "utf8")).join("\n");
 }
 
-testIfSqlite("only current failures count as missed; final captures survive a delisting", () => {
+testIfSqlite("attempted finals survive delisting but do not displace a replacement or a saved result", () => {
   const fixture = `
     WITH slots(id, code, current) AS (VALUES
       (1,'RTDM',0), (2,'SUTD',0), (3,'SKMD',1), (4,'SKMD',0), (5,'ASRM',0), (6,'ASRM',0),
@@ -47,8 +47,8 @@ testIfSqlite("only current failures count as missed; final captures survive a de
     WITH ${EFFECTIVE_SCHEDULES_CTE}
     SELECT movie_title FROM effective_schedules ORDER BY movie_title;`);
   assert.deepEqual(result.trim().split("\n"), [
-    "Movie 3|scheduled||", "Movie 5|completed|30|300000", "Movie 7|missed||",
-    "Movie 3", "Movie 5", "Movie 7"
+    "Movie 1|missed||", "Movie 3|scheduled||", "Movie 5|completed|30|300000", "Movie 7|missed||",
+    "Movie 1", "Movie 3", "Movie 5", "Movie 7"
   ]);
 });
 

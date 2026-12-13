@@ -1,6 +1,7 @@
 import { calculateCollection, movieRunIsAvailable, movieTitleKey } from "@skct/core";
 import puppeteer from "@cloudflare/puppeteer";
 import { venueForCode } from "./venues.js";
+import { serverSlotSql } from "./source-policy.js";
 
 const BMS_BASE = "https://in.bookmyshow.com";
 const BMS_HOME = `${BMS_BASE}/explore/home/madanapalle`;
@@ -1493,9 +1494,11 @@ async function claimDiscovery(db, showDate, now) {
 
 async function saveDiscovery(db, venue, showDate, shows, now) {
   if (!shows.length) return 0;
-  await db.prepare("UPDATE bms_testing_shows SET is_current=0, updated_at=? WHERE venue_code=? AND show_date=?")
-    .bind(now, venue.venueCode, showDate).run();
-  await db.batch(shows.map((show) => db.prepare(`INSERT INTO bms_testing_shows
+  // Publish the replacement schedule atomically. Readers (including the
+  // scheduler) must never see the gap between retiring and relisting shows.
+  const retire = db.prepare("UPDATE bms_testing_shows SET is_current=0, updated_at=? WHERE venue_code=? AND show_date=?")
+    .bind(now, venue.venueCode, showDate);
+  const listings = shows.map((show) => db.prepare(`INSERT INTO bms_testing_shows
     (natural_key, venue_code, venue_name, show_date, show_date_code, show_time_code, show_time_label,
      start_at, cutoff_at, capture_at, final_capture_at, session_id, event_code, movie_title, movie_variant,
      language, format, screen_name, advertised_categories_json, provider, provider_url,
@@ -1512,7 +1515,8 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       show.eventCode, show.movieTitle, show.movieVariant, show.language, show.format, show.screenName,
       JSON.stringify(show.categories), show.provider || "bookmyshow", show.providerUrl || null,
       show.discoveredAt, now, now, now
-    )));
+    ));
+  await db.batch([retire, ...listings]);
   const releaseStatements = [];
   const seenMovieKeys = new Set();
   for (const show of shows) {
@@ -2575,19 +2579,7 @@ export async function bmsTestingDashboard(env, { date, venueCode = "ALL" }) {
     LEFT JOIN snapshots ps ON ps.id=(SELECT captured.id FROM snapshots captured WHERE captured.show_id=prod.id
       ORDER BY captured.is_final DESC, captured.captured_at DESC LIMIT 1)
     WHERE test.show_date=? ${filter}
-      AND (test.is_current=1 OR fin.id IS NOT NULL)
-      AND test.id=(SELECT latest.id FROM bms_testing_shows latest
-        WHERE latest.venue_code=test.venue_code AND latest.show_date=test.show_date
-          AND latest.start_at=test.start_at
-          AND (
-            latest.is_current=1
-            OR EXISTS (
-              SELECT 1 FROM bms_testing_snapshots latest_snapshot
-              WHERE latest_snapshot.testing_show_id=latest.id
-                AND latest_snapshot.phase='final'
-            )
-          )
-        ORDER BY latest.id DESC LIMIT 1)
+      AND ${serverSlotSql("test")}
     ORDER BY test.start_at, CASE test.venue_code WHEN 'RTDM' THEN 1 WHEN 'ASRM' THEN 2 WHEN 'SKMD' THEN 3 WHEN 'MSDR' THEN 4 WHEN 'SUTD' THEN 5 WHEN 'SCM' THEN 6 ELSE 7 END`)
     .bind(...(venueCode === "ALL" ? [date] : [date, venueCode])).all();
   const shows = (result.results || []).map((row) => {

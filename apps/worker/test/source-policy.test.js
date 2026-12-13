@@ -9,6 +9,7 @@ import {
   SAI_CHITRA_MINIMUM_REPORTABLE_SEATS,
   SERVER_COLLECTION_FROM,
   lowCountAdjustment,
+  serverSlotSql,
   usesServerCollection
 } from "../src/source-policy.js";
 
@@ -23,14 +24,13 @@ test("effective reporting rows never mix the two sources on the same date", () =
   assert.match(EFFECTIVE_SHOWS_CTE, /shows\.show_date<'2026-12-04'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.show_date>='2026-12-04'/);
   assert.match(EFFECTIVE_SHOWS_CTE, /server_snapshots\.phase='final'/);
-  assert.match(EFFECTIVE_SHOWS_CTE, /server_shows\.is_current=1 OR server_snapshots\.id IS NOT NULL/);
-  assert.match(EFFECTIVE_SHOWS_CTE, /latest\.is_current=1[\s\S]*latest_snapshot\.phase='final'/);
+  assert.ok(EFFECTIVE_SHOWS_CTE.includes(serverSlotSql("server_shows")));
 });
 
-test("effective schedule lookups use the same cutover without snapshot joins", () => {
+test("effective schedule lookups use the same cutover and slot selection", () => {
   assert.match(EFFECTIVE_SCHEDULES_CTE, /shows\.show_date<'2026-12-04'/);
   assert.match(EFFECTIVE_SCHEDULES_CTE, /server_shows\.show_date>='2026-12-04'/);
-  assert.match(EFFECTIVE_SCHEDULES_CTE, /server_shows\.is_current=1[\s\S]*retained_snapshot\.phase='final'/);
+  assert.ok(EFFECTIVE_SCHEDULES_CTE.includes(serverSlotSql("server_shows")));
 });
 
 test("Sai Chitra low-count policy is shared by dashboard, reports and notifications", () => {

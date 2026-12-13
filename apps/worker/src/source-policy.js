@@ -43,9 +43,27 @@ const SERVER_LOW_COUNT_SQL = `(
     AND server_snapshots.sold<${BOOKMYSHOW_MINIMUM_REPORTABLE_SEATS})
 )`;
 
-// Lightweight companion to EFFECTIVE_SHOWS_CTE for schedule-only lookups.
-// It follows the identical Chrome/server boundary without joining snapshots,
-// keeping dashboard movie-run labels inexpensive on D1.
+// A provider's current listings are not a historical schedule. Select one
+// session per theatre/time: a saved final first, then the live listing, then
+// an attempted final that failed. Obsolete, unattempted listings stay out.
+export function serverSlotSql(alias) {
+  return `${alias}.id=(
+    SELECT slot.id FROM bms_testing_shows slot
+    LEFT JOIN bms_testing_snapshots captured
+      ON captured.testing_show_id=slot.id AND captured.phase='final'
+    LEFT JOIN bms_testing_capture_jobs job
+      ON job.testing_show_id=slot.id AND job.phase='final'
+    WHERE slot.venue_code=${alias}.venue_code
+      AND slot.show_date=${alias}.show_date
+      AND slot.start_at=${alias}.start_at
+      AND (captured.id IS NOT NULL OR slot.is_current=1
+        OR (job.status='failed' AND job.attempts>0))
+    ORDER BY (captured.id IS NOT NULL) DESC, slot.is_current DESC, slot.id DESC
+    LIMIT 1
+  )`;
+}
+
+// Movie-run labels use the same session selection as the daily dashboard.
 export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
   SELECT movie_title, start_at
   FROM shows
@@ -56,29 +74,7 @@ export const EFFECTIVE_SCHEDULES_CTE = `effective_schedules AS (
   SELECT server_shows.movie_title, server_shows.start_at
   FROM bms_testing_shows server_shows
   WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
-    AND (
-      server_shows.is_current=1
-      OR EXISTS (
-        SELECT 1 FROM bms_testing_snapshots retained_snapshot
-        WHERE retained_snapshot.testing_show_id=server_shows.id
-          AND retained_snapshot.phase='final'
-      )
-    )
-    AND server_shows.id=(
-      SELECT latest.id FROM bms_testing_shows latest
-      WHERE latest.venue_code=server_shows.venue_code
-        AND latest.show_date=server_shows.show_date
-        AND latest.start_at=server_shows.start_at
-        AND (
-          latest.is_current=1
-          OR EXISTS (
-            SELECT 1 FROM bms_testing_snapshots latest_snapshot
-            WHERE latest_snapshot.testing_show_id=latest.id
-              AND latest_snapshot.phase='final'
-          )
-        )
-      ORDER BY latest.id DESC LIMIT 1
-    )
+    AND ${serverSlotSql("server_shows")}
 )`;
 
 // This CTE is the single reporting contract for MPLTalkies. Historical rows
@@ -192,20 +188,5 @@ export const EFFECTIVE_SHOWS_CTE = `effective_shows AS (
   LEFT JOIN bms_testing_capture_jobs server_jobs
     ON server_jobs.testing_show_id=server_shows.id AND server_jobs.phase='final'
   WHERE server_shows.show_date>='${SERVER_COLLECTION_FROM}'
-    AND (server_shows.is_current=1 OR server_snapshots.id IS NOT NULL)
-    AND server_shows.id=(
-      SELECT latest.id FROM bms_testing_shows latest
-      WHERE latest.venue_code=server_shows.venue_code
-        AND latest.show_date=server_shows.show_date
-        AND latest.start_at=server_shows.start_at
-        AND (
-          latest.is_current=1
-          OR EXISTS (
-            SELECT 1 FROM bms_testing_snapshots latest_snapshot
-            WHERE latest_snapshot.testing_show_id=latest.id
-              AND latest_snapshot.phase='final'
-          )
-        )
-      ORDER BY latest.id DESC LIMIT 1
-    )
+    AND ${serverSlotSql("server_shows")}
 )`;
