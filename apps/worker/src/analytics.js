@@ -86,6 +86,10 @@ export function buildAnalyticsCatalogMovies(rows, releaseDates = new Map(), acti
       // allowed to keep a replaced movie marked as Running.
       isRunning: false
     };
+    // A District screening may precede the first BookMyShow row for a film.
+    if (!movie.bmsEventCode && /^ET\d+$/i.test(show.eventCode)) {
+      movie.bmsEventCode = show.eventCode.toUpperCase();
+    }
     if (show.start_at < movie.firstTrackedStartAt) {
       movie.firstTrackedDate = show.show_date;
       movie.firstTrackedStartAt = show.start_at;
@@ -244,11 +248,20 @@ export async function analyticsCatalog(db, now = new Date()) {
      ORDER BY show_date ASC, start_at ASC`
   ).bind(ANALYTICS_FIRST_DATE).all();
   const releaseResult = await db.prepare(
-    `SELECT movie_key, release_date
+    `SELECT movie_key, status, release_date, district_poster, district_banner
      FROM movie_releases
-     WHERE status='verified' AND release_date IS NOT NULL`
+     WHERE (status='verified' AND release_date IS NOT NULL)
+       OR district_poster IS NOT NULL OR district_banner IS NOT NULL`
   ).all();
-  const releaseDates = new Map((releaseResult.results || []).map((row) => [movieTitleKey(row.movie_key), row.release_date]));
+  const releaseDates = new Map();
+  const artwork = new Map();
+  for (const row of releaseResult.results || []) {
+    const key = movieTitleKey(row.movie_key);
+    if (row.status === "verified" && row.release_date) releaseDates.set(key, row.release_date);
+    if (row.district_poster || row.district_banner) {
+      artwork.set(key, { districtPoster: row.district_poster, districtBanner: row.district_banner });
+    }
+  }
 
   return {
     firstLiveDate: ANALYTICS_FIRST_DATE,
@@ -261,7 +274,7 @@ export async function analyticsCatalog(db, now = new Date()) {
       result.results || [],
       releaseDates,
       isoDateFromCode(indiaDateCode(now))
-    )
+    ).map(movie => ({ ...movie, ...artwork.get(movieTitleKey(movie.title)) }))
   };
 }
 

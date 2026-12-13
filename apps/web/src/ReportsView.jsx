@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { movieBannerUrl, moviePosterUrl } from "./moviePosters.js";
 import {
   buildMovieDailyTrend,
   buildReportModel,
@@ -55,6 +56,35 @@ const DEMO_MOVIES = [
   { title: "Don't Trouble the Trouble", firstTrackedDate: "2026-10-02", firstTrackedStartAt: "2026-10-02T05:30:00.000Z", lastTrackedDate: "2026-10-05", dayOneDate: "2026-10-02", officialReleaseDate: "2026-10-02", releaseDateSource: "district", ticketsSold: 6_049, collectionPaise: 7_071_310 },
   { title: "Vishwanath and Sons", firstTrackedDate: "2026-09-02", firstTrackedStartAt: "2026-09-02T05:30:00.000Z", lastTrackedDate: "2026-10-01", dayOneDate: "2026-09-02", ticketsSold: 4_720, collectionPaise: 5_114_208 }
 ];
+
+function MovieReportPoster({ movie, thumbnail = false }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+  const src = moviePosterUrl(movie.title, movie.bmsEventCode, movie.districtPoster);
+  if (!src || failedSrc === src) return null;
+  const banner = thumbnail ? null : movieBannerUrl(movie.title, movie.districtBanner);
+  const useBanner = banner && failedSrc !== banner;
+  const image = (
+    <img
+      key={useBanner ? banner : src}
+      className={thumbnail ? "movie-picker__poster" : undefined}
+      src={src}
+      alt=""
+      width={thumbnail ? 28 : 120}
+      height={thumbnail ? 42 : 180}
+      loading={thumbnail ? "lazy" : "eager"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={(event) => setFailedSrc(useBanner && event.currentTarget.currentSrc === banner ? banner : src)}
+    />
+  );
+  if (thumbnail) return image;
+  return (
+    <picture className={`movie-report-overview__poster${useBanner ? " has-banner" : ""}`}>
+      {useBanner && <source media="(min-width: 960px)" srcSet={banner} />}
+      {image}
+    </picture>
+  );
+}
 
 function displayReportDate(value) {
   return reportDate.format(new Date(`${value}T12:00:00+05:30`));
@@ -147,8 +177,11 @@ function MovieReportSkeleton() {
   return (
     <section className="movie-report-skeleton" aria-label="Loading movie report" aria-live="polite">
       <span className="sr-only">Loading movie report…</span>
-      <div className="movie-report-skeleton__identity" aria-hidden="true"><i /><i /></div>
-      <div className="movie-report-skeleton__totals" aria-hidden="true"><i /><i /></div>
+      <div className="movie-report-overview" aria-hidden="true">
+        <i className="movie-report-overview__poster has-banner" />
+        <div className="movie-report-overview__facts"><i /><i /></div>
+        <div className="movie-report-overview__totals"><i /><i /></div>
+      </div>
       <div className="movie-report-skeleton__days" aria-hidden="true">
         <b />
         {Array.from({ length: 5 }, (_, index) => <i key={index} />)}
@@ -555,7 +588,8 @@ function MoviePicker({ loading, movies, selectedMovie, onSelect }) {
                   onPointerMove={() => setActiveIndex(index)}
                   onClick={() => choose(movie)}
                 >
-                  <span>
+                  <MovieReportPoster movie={movie} thumbnail />
+                  <span className="movie-picker__details">
                     <strong><HighlightedMovieTitle title={movie.title} query={filterActive ? query : ""} /></strong>
                     <small>{money.format(Number(movie.collectionPaise || 0) / 100)} · {displayReportDate(movie.firstTrackedDate)} — {displayReportDate(movie.lastTrackedDate)}</small>
                   </span>
@@ -616,7 +650,9 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
   const reportTheatres = useMemo(() => theatres.filter((theatre) => theatre.code !== "ALL"), [theatres]);
   const allCodes = useMemo(() => reportTheatres.map((theatre) => theatre.code), [reportTheatres]);
   const demoMovies = useMemo(() => sortMoviesByGross(DEMO_MOVIES), []);
-  const storedMovieTitle = useMemo(() => storedPreference(MOVIE_REPORT_SELECTION_KEY), []);
+  const storedMovieTitle = useMemo(() => (
+    new URLSearchParams(window.location.search).get("movie") || storedPreference(MOVIE_REPORT_SELECTION_KEY)
+  ), []);
   const initialDemoMovie = demo ? demoMovies.find((movie) => movie.title === storedMovieTitle)
     || demoMovies.find((movie) => movie.title === "The Paradise")
     || demoMovies[0] : null;
@@ -835,6 +871,11 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
   function chooseMovie(movie) {
     reportRequestRef.current += 1;
     savePreference(MOVIE_REPORT_SELECTION_KEY, movie.title);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("movie")) {
+      url.searchParams.set("movie", movie.title);
+      window.history.replaceState(window.history.state, "", url);
+    }
     setSelectedMovie(movie);
     autoMovieReportRef.current = "";
     setLoading(false);
@@ -932,22 +973,18 @@ export default function ReportsView({ apiBase, demo, initialVenue, maxDate, thea
 
       {!error && summaries.length > 0 && (
         <div className={`report-content${loading ? " is-updating" : ""}`} aria-busy={loading}>
-          {appliedReport?.reportType === "movie" && (
-            <section className="movie-report-identity" aria-label={`${appliedReport.movieTitle} run`}>
-              <div>
-                <p className="eyebrow">Movie report</p>
-                <h2>{appliedReport.movieTitle}</h2>
-                <p>{displayReportDate(appliedReport.startDate)} — {displayReportDate(appliedReport.endDate)}</p>
-              </div>
-            </section>
-          )}
-
           {appliedReport?.reportType === "movie" ? (
-            <section className="movie-report-overview" aria-label="Movie report totals" ref={movieOverviewRef}>
+            <section className="movie-report-overview" aria-label={`${appliedReport.movieTitle} report totals`} ref={movieOverviewRef}>
+              <MovieReportPoster key={appliedReport.movieTitle} movie={appliedReport.movie} />
               <div className="movie-report-overview__facts">
-                <div><span>Days screened</span><strong>{screenedDaysDisplay}</strong></div>
-                <i aria-hidden="true" />
-                <div><span>Shows screened</span><strong>{number.format(model.totals.screenedShows)}</strong><small>{number.format(model.totals.capturedShows)} captured</small></div>
+                <div>
+                  <strong>{screenedDaysDisplay}</strong>{" "}<span>Days screened</span>
+                  <small>{displayReportDate(appliedReport.startDate)} — {displayReportDate(appliedReport.endDate)}</small>
+                </div>
+                <div>
+                  <strong>{number.format(model.totals.screenedShows)}</strong>{" "}<span>Shows screened</span>
+                  <small>{number.format(model.totals.capturedShows)} captured</small>
+                </div>
               </div>
               <div className="movie-report-overview__totals">
                 <div><span>Tickets sold</span><strong>{number.format(model.totals.ticketsSold)}</strong><small>{number.format(model.totals.housefullShows)} housefull</small></div>

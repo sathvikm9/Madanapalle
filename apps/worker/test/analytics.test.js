@@ -74,6 +74,14 @@ test("builds the movie catalogue in highest-gross-first order", () => {
   assert.equal(movies[1].collectionPaise, 3_000_000);
 });
 
+test("catalog keeps the first BMS poster code even if a District show comes first", () => {
+  const movies = buildAnalyticsCatalogMovies(["MV123", "et00123456", "ET00987654"].map((event_code) =>
+    row({ movie_title: "Example", event_code })
+  ));
+  assert.equal(movies.length, 1);
+  assert.equal(movies[0].bmsEventCode, "ET00123456");
+});
+
 test("merges punctuation-only movie title variants in the catalogue and reports", () => {
   const rows = [
     row({ movie_title: "O.M:", movie_variant: "O.M:", event_code: "OM1", sold: 100, collection_paise: 1_000_000 }),

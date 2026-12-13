@@ -211,10 +211,10 @@ test("labels a regular movie from Day 1 without a premiere", () => {
 });
 
 test("formats premiere runs separately from Day 1 onward", () => {
-  assert.equal(screenedDaysLabel(2, true), "Prem + 1");
-  assert.equal(screenedDaysLabel(8, true), "Prem + 7");
-  assert.equal(screenedDaysLabel(13, true), "Prem + 12");
-  assert.equal(screenedDaysLabel(1, true), "Prem");
+  assert.equal(screenedDaysLabel(2, true), "Premiers + 1");
+  assert.equal(screenedDaysLabel(11, true), "Premiers + 10");
+  assert.equal(screenedDaysLabel(13, true), "Premiers + 12");
+  assert.equal(screenedDaysLabel(1, true), "Premiers");
   assert.equal(screenedDaysLabel(13, false), "13");
 });
 

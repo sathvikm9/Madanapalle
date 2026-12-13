@@ -281,8 +281,8 @@ export function buildMovieDailyTrend(summaries, movie = {}, range = {}) {
 export function screenedDaysLabel(screenedDays, hasPremiere = false) {
   const days = Math.max(0, Number(screenedDays || 0));
   if (!hasPremiere || days === 0) return whole.format(days);
-  if (days === 1) return "Prem";
-  return `Prem + ${whole.format(days - 1)}`;
+  if (days === 1) return "Premiers";
+  return `Premiers + ${whole.format(days - 1)}`;
 }
 
 export function buildReportModel(summaries, groupBy = "theatre", sortBy = "tickets") {

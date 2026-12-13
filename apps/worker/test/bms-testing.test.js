@@ -663,6 +663,9 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
           entityName: "O.M: Operation Mole",
           data: {
             name: "O.M: Operation Mole", contentId: 225928, lang: "Telugu", formatGroupIds: ["wtxilzqzsr"],
+            appImgPath: "https://cdn.district.in/movies-assets/images/cinema/OM.jpg?im=Resize,width=400",
+            bannerImageApp: "https://example.org/wrong-host.jpg",
+            appCvrPath: "https://cdn.district.in/movies-assets/images/cinema/OM banner.webp",
             releaseDate: "2026-11-28", entityUrl: "/o-m-operation-mole-movie-tickets-in--MV225928"
           },
           sessions: [{
@@ -691,6 +694,8 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
   assert.equal(shows[0].releaseDate, "2026-11-28");
   assert.equal(shows[0].movieMetadataProvider, "district");
   assert.equal(shows[0].movieMetadataEventCode, "MV225928");
+  assert.equal(shows[0].districtPoster, "OM.jpg");
+  assert.equal(shows[0].districtBanner, "OM%20banner.webp");
   assert.equal(shows[0].movieMetadataUrl, "https://www.district.in/o-m-operation-mole-movie-tickets-in--MV225928");
   assert.match(shows[0].providerUrl, /^https:\/\/www\.district\.in\/movies\/seat-layout\/wtxilzqzsr\?/);
   assert.match(shows[0].providerUrl, /encsessionid=4903-35453__1795843800__753__2326006-obavdf-wtxilzqzsr/);

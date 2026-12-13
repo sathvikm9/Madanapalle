@@ -1202,6 +1202,14 @@ function districtSeatLayoutUrl(venue, session, metadata, showDate) {
   return url.toString();
 }
 
+// Artwork is optional. Keep only the public image filename; never store a
+// provider-supplied host or query string, or fail discovery over a bad image.
+function districtArtworkFile(value) {
+  if (typeof value !== "string" || value.length > 1024) return null;
+  return /^https:\/\/cdn\.district\.in\/movies-assets\/images\/cinema\/([^/?#\\,]+\.(?:jpe?g|png|webp|avif))(?:[?#].*)?$/i
+    .exec(value)?.[1]?.replaceAll(" ", "%20") || null;
+}
+
 export function parseDistrictTheatreSchedule(html, venue, showDate, now = new Date()) {
   if (venue?.venueCode !== "SCM" || !venue.cinemaId) {
     throw new BmsUpstreamError("District server testing is approved only for Sai Chitra", {
@@ -1274,6 +1282,8 @@ export function parseDistrictTheatreSchedule(html, venue, showDate, now = new Da
         movieMetadataProvider: "district",
         movieMetadataEventCode: metadataEventCode,
         movieMetadataUrl: metadataMovieUrl,
+        districtPoster: districtArtworkFile(metadata.appImgPath),
+        districtBanner: districtArtworkFile(metadata.bannerImageApp) || districtArtworkFile(metadata.appCvrPath),
         language: String(session.lang || metadata.lang || metadata.languages || ""),
         format: String(session.scrnFmt || metadata.scrnFmt || ""),
         screenName: String(session.audi || ""),
@@ -1530,11 +1540,14 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
     releaseStatements.push(db.prepare(`INSERT INTO movie_releases (
       movie_key, movie_title, bms_event_code,
       metadata_provider, metadata_event_code, metadata_movie_url,
+      district_poster, district_banner,
       first_tracked_at, first_tracked_date, release_date, source, status,
       verified_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(movie_key) DO UPDATE SET
       movie_title=excluded.movie_title,
+      district_poster=COALESCE(excluded.district_poster, movie_releases.district_poster),
+      district_banner=COALESCE(excluded.district_banner, movie_releases.district_banner),
       bms_event_code=COALESCE(movie_releases.bms_event_code, excluded.bms_event_code),
       metadata_provider=CASE WHEN movie_releases.status='verified' THEN movie_releases.metadata_provider ELSE COALESCE(excluded.metadata_provider, movie_releases.metadata_provider) END,
       metadata_event_code=CASE WHEN movie_releases.status='verified' THEN movie_releases.metadata_event_code ELSE COALESCE(excluded.metadata_event_code, movie_releases.metadata_event_code) END,
@@ -1548,6 +1561,7 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       updated_at=excluded.updated_at`).bind(
         movieKey, show.movieTitle, eventCode,
         provider, metadataCode, show.movieMetadataUrl || null,
+        show.districtPoster || null, show.districtBanner || null,
         show.startAt, show.showDate, releaseDate, releaseDate ? provider : null,
         releaseDate ? "verified" : "pending", releaseDate ? now : null, now, now
       ));
