@@ -722,6 +722,7 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
   const allTheatres = venueCode === "ALL";
   const showWhere = allTheatres ? "shows.show_date=?" : "shows.venue_code=? AND shows.show_date=?";
   const serverColumns = preferServer ? `,
+      server_shows.manual_ticket_count AS manual_ticket_count,
       server_snapshots.id AS server_snapshot_id,
       server_snapshots.captured_at AS server_captured_at,
       server_snapshots.capacity AS server_capacity,
@@ -872,6 +873,9 @@ export async function dashboardData(db, date, venueCode, now = new Date(), optio
       captureAttempts: preferServer ? Number(row.server_job_attempts || 0) : row.capture_attempts,
       lastError: serverSelected ? null : preferServer ? row.server_last_error : row.last_error,
       advertisedCategories: parseJson(row.advertised_categories_json, []),
+      ...(!snapshot && preferServer && row.manual_ticket_count != null
+        ? { manualTicketCount: Number(row.manual_ticket_count) }
+        : {}),
       snapshot
     };
   })).map((show) => ({

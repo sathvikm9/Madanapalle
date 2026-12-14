@@ -241,6 +241,9 @@ function ShowCard({ show }) {
               {show.status === "missed"
                 ? <strong>Missing capture</strong>
                 : <strong>Pending - {formatDisplayTime(show.cutoffAt)}</strong>}
+              {show.manualTicketCount != null && (
+                <small>Manually entered: {number.format(show.manualTicketCount)} seats · Gross pending</small>
+              )}
             </div>
           )}
         </div>

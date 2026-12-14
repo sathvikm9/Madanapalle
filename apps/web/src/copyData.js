@@ -30,6 +30,7 @@ function showsTotal(shows) {
 
 function showResult(show) {
   if (show.snapshot) return copiedGross(show.snapshot.collectionPaise);
+  if (show.manualTicketCount != null) return `${copyNumber.format(show.manualTicketCount)} seats · Gross pending`;
   if (show.status === "missed") return "Missed";
   if (show.status === "removed") return "Removed";
   if (show.status === "replaced") return "Replaced";
