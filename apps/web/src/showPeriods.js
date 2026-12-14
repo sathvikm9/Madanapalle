@@ -1,4 +1,4 @@
-import { showPeriod } from "@skct/core";
+import { minutesFromShowTime, showPeriod } from "@skct/core";
 
 const indiaTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true
@@ -18,6 +18,17 @@ export function showPeriodLabel(startAt, fallback = "") {
     case "special": return "Other";
     default: return period.label;
   }
+}
+
+export function defaultShowPeriod(groups, now = new Date()) {
+  const time = indiaTime.format(now);
+  const current = showPeriodLabel(null, time);
+  // Midnight screenings belong to Night, but the new day's dashboard should
+  // start with EMS or Morning, not the upcoming evening's shows.
+  if (current === "EMS" || (current === "Night" && minutesFromShowTime(time) < 12 * 60)) {
+    return groups.find(({ label }) => label === "EMS" || label === "Morning")?.label ?? null;
+  }
+  return current;
 }
 
 export function groupShowsByPeriod(shows) {

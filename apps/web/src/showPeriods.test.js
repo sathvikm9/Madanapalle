@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
+import { defaultShowPeriod, groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
 
 test("uses India show times at the notification boundaries, including early and late shows", () => {
   for (const [ist, expected] of [
@@ -13,6 +13,20 @@ test("uses India show times at the notification boundaries, including early and 
   }
   assert.equal(showPeriodLabel("2026-12-14T02:00:00Z"), "EMS");
   assert.equal(showPeriodLabel(null, "07:30 AM"), "EMS");
+});
+
+test("IST midnight resets the dashboard to EMS or Morning without changing Night screenings", () => {
+  const groups = groupShowsByPeriod([{ showTime: "11:00 AM" }, { showTime: "09:00 PM" }]);
+  const withEMS = [{ label: "EMS" }, ...groups];
+  assert.equal(defaultShowPeriod(groups, new Date("2026-12-14T18:29:59Z")), "Night");
+  for (const time of ["00:00", "02:31", "02:59", "03:00", "09:30"]) {
+    const now = new Date(`2026-12-15T${time}:00+05:30`);
+    assert.equal(defaultShowPeriod(groups, now), "Morning");
+    assert.equal(defaultShowPeriod(withEMS, now), "EMS");
+    assert.equal(defaultShowPeriod([{ label: "Night" }], now), null);
+  }
+  assert.equal(defaultShowPeriod(withEMS, new Date("2026-12-15T09:31:00+05:30")), "Morning");
+  assert.equal(defaultShowPeriod(groups, new Date("2026-12-15T19:01:00+05:30")), "Night");
 });
 
 test("preserves ordered cards, distinguishes confirmed zero from pending and counts missing shows", () => {

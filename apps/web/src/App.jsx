@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoDashboard } from "./demo.js";
 import { groupShowsByMovie, sortMovieGroups } from "./movieGroups.js";
 import { sortShowsForDisplay } from "./showOrder.js";
-import { groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
+import { defaultShowPeriod, groupShowsByPeriod } from "./showPeriods.js";
 import { buildMoviesCopyText, buildShowsCopyText } from "./copyData.js";
 import AnalyticsAssistant from "./AnalyticsAssistant.jsx";
 import NotificationSettings from "./NotificationSettings.jsx";
@@ -265,12 +265,12 @@ function PeriodJumpBar({ groups, onJump }) {
 
 function ShowPeriods({ shows, isToday }) {
   const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
-  const [current, setCurrent] = useState(() => isToday ? showPeriodLabel(new Date()) : null);
+  const [defaultGroup, setDefaultGroup] = useState(() => isToday ? defaultShowPeriod(groups) : null);
   const [choices, setChoices] = useState({});
   useEffect(() => {
     if (!isToday) return;
     function syncPeriod() {
-      if (document.visibilityState === "visible") setCurrent(showPeriodLabel(new Date()));
+      if (document.visibilityState === "visible") setDefaultGroup(defaultShowPeriod(groups));
     }
     syncPeriod();
     document.addEventListener("visibilitychange", syncPeriod);
@@ -279,9 +279,7 @@ function ShowPeriods({ shows, isToday }) {
       document.removeEventListener("visibilitychange", syncPeriod);
       window.removeEventListener("pageshow", syncPeriod);
     };
-  }, [isToday, shows]);
-  const defaultGroup = current === "EMS" && !groups.some(group => group.label === "EMS")
-    ? groups[0]?.label : current;
+  }, [isToday, groups]);
   function jumpToPeriod(label) {
     setChoices(previous => ({ ...previous, [label]: true }));
     window.requestAnimationFrame(() => {
