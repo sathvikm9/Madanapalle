@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defaultShowPeriod, groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
+import { latestCapturedPeriod, groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
 
 test("uses India show times at the notification boundaries, including early and late shows", () => {
   for (const [ist, expected] of [
@@ -15,18 +15,28 @@ test("uses India show times at the notification boundaries, including early and 
   assert.equal(showPeriodLabel(null, "07:30 AM"), "EMS");
 });
 
-test("IST midnight resets the dashboard to EMS or Morning without changing Night screenings", () => {
-  const groups = groupShowsByPeriod([{ showTime: "11:00 AM" }, { showTime: "09:00 PM" }]);
-  const withEMS = [{ label: "EMS" }, ...groups];
-  assert.equal(defaultShowPeriod(groups, new Date("2026-12-14T18:29:59Z")), "Night");
-  for (const time of ["00:00", "02:31", "02:59", "03:00", "09:30"]) {
-    const now = new Date(`2026-12-15T${time}:00+05:30`);
-    assert.equal(defaultShowPeriod(groups, now), "Morning");
-    assert.equal(defaultShowPeriod(withEMS, now), "EMS");
-    assert.equal(defaultShowPeriod([{ label: "Night" }], now), null);
-  }
-  assert.equal(defaultShowPeriod(withEMS, new Date("2026-12-15T09:31:00+05:30")), "Morning");
-  assert.equal(defaultShowPeriod(groups, new Date("2026-12-15T19:01:00+05:30")), "Night");
+test("auto-opening follows saved results, not scheduled times, pending attempts or missed shows", () => {
+  const shows = ["07:30 AM", "11:00 AM", "11:10 AM", "02:00 PM", "06:00 PM", "09:00 PM"]
+    .map(showTime => ({ showTime, status: "scheduled" }));
+  const capture = index => {
+    shows[index].status = "completed";
+    shows[index].snapshot = { sold: 0, collectionPaise: 0 };
+  };
+  assert.equal(latestCapturedPeriod(shows), null);
+  assert.equal(latestCapturedPeriod(shows.slice(1)), null);
+  capture(0);
+  shows[1].status = "missed";
+  shows[2].status = "capturing";
+  assert.equal(latestCapturedPeriod(shows), "EMS");
+  capture(2);
+  assert.equal(latestCapturedPeriod(shows), "Morning");
+  capture(3);
+  capture(1); // Late morning recovery after the matinee result.
+  assert.equal(latestCapturedPeriod(shows), "Matinee");
+  capture(4);
+  assert.equal(latestCapturedPeriod(shows), "Evening");
+  capture(5);
+  assert.equal(latestCapturedPeriod(shows), "Night");
 });
 
 test("preserves ordered cards, distinguishes confirmed zero from pending and counts missing shows", () => {

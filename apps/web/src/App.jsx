@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoDashboard } from "./demo.js";
 import { groupShowsByMovie, sortMovieGroups } from "./movieGroups.js";
 import { sortShowsForDisplay } from "./showOrder.js";
-import { defaultShowPeriod, groupShowsByPeriod } from "./showPeriods.js";
+import { latestCapturedPeriod, groupShowsByPeriod } from "./showPeriods.js";
 import { buildMoviesCopyText, buildShowsCopyText } from "./copyData.js";
 import AnalyticsAssistant from "./AnalyticsAssistant.jsx";
 import NotificationSettings from "./NotificationSettings.jsx";
@@ -265,21 +265,13 @@ function PeriodJumpBar({ groups, onJump }) {
 
 function ShowPeriods({ shows, isToday }) {
   const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
-  const [defaultGroup, setDefaultGroup] = useState(() => isToday ? defaultShowPeriod(groups) : null);
+  const defaultGroup = isToday ? latestCapturedPeriod(shows) : null;
+  // Preserve manual choices on refresh, resetting only when a new batch captures.
+  return <PeriodList key={defaultGroup} groups={groups} defaultGroup={defaultGroup} />;
+}
+
+function PeriodList({ groups, defaultGroup }) {
   const [choices, setChoices] = useState({});
-  useEffect(() => {
-    if (!isToday) return;
-    function syncPeriod() {
-      if (document.visibilityState === "visible") setDefaultGroup(defaultShowPeriod(groups));
-    }
-    syncPeriod();
-    document.addEventListener("visibilitychange", syncPeriod);
-    window.addEventListener("pageshow", syncPeriod);
-    return () => {
-      document.removeEventListener("visibilitychange", syncPeriod);
-      window.removeEventListener("pageshow", syncPeriod);
-    };
-  }, [isToday, groups]);
   function jumpToPeriod(label) {
     setChoices(previous => ({ ...previous, [label]: true }));
     window.requestAnimationFrame(() => {
@@ -289,7 +281,7 @@ function ShowPeriods({ shows, isToday }) {
     });
   }
   const sections = groups.map(({ label, shows: entries, collectionPaise, finalized, missed }) => {
-    const open = choices[label] ?? (isToday && label === defaultGroup);
+    const open = choices[label] ?? (label === defaultGroup);
     const count = entries.length;
     const pending = count - finalized - missed;
     return (
