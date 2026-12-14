@@ -209,6 +209,60 @@ function ShowList({ shows }) {
   );
 }
 
+function PeriodJumpBar({ groups, onJump }) {
+  const navRef = useRef(null);
+  const [active, setActive] = useState(null);
+  useEffect(() => {
+    const list = navRef.current.closest(".show-periods");
+    const header = document.querySelector(".topbar");
+    const sections = [...list.querySelectorAll(".show-period")];
+    let frame;
+    function update() {
+      frame = null;
+      const top = header.getBoundingClientRect().bottom;
+      const bounds = list.getBoundingClientRect();
+      if (bounds.top > top + 16 || bounds.bottom <= top) {
+        setActive(null);
+        return;
+      }
+      // Ignore the tail of the previous group below the sticky header. At the
+      // end of a short list the final group may not reach the top at all.
+      const atEnd = bounds.bottom <= window.innerHeight;
+      const visible = (atEnd ? [...sections].reverse() : sections).find(section => {
+        const rect = section.getBoundingClientRect();
+        return rect.bottom > top + 48 && rect.top < window.innerHeight - 70 &&
+          section.querySelector(".show-period__toggle").getAttribute("aria-expanded") === "true";
+      });
+      setActive(visible?.dataset.period ?? null);
+    }
+    function scheduleUpdate() {
+      frame ??= window.requestAnimationFrame(update);
+    }
+    const observer = new ResizeObserver(scheduleUpdate);
+    sections.forEach(section => observer.observe(section));
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    update();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+      window.cancelAnimationFrame(frame);
+    };
+  }, [groups]);
+
+  return (
+    <nav className="period-jump" aria-label="Jump to show period" ref={navRef} hidden={!active}>
+      {groups.map(({ label }) => (
+        <button key={label} type="button" aria-current={active === label ? "location" : undefined}
+          aria-controls={`period-${label}`} onClick={() => onJump(label)}>
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 function ShowPeriods({ shows }) {
   const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
   // Recheck IST when resuming the PWA, even on dates that don't auto-refresh.
@@ -228,14 +282,22 @@ function ShowPeriods({ shows }) {
   }, [shows]);
   const defaultGroup = current === "EMS" && !groups.some(group => group.label === "EMS")
     ? groups[0]?.label : current;
-  return groups.map(({ label, shows: entries, collectionPaise, finalized, missed }) => {
+  function jumpToPeriod(label) {
+    setChoices(previous => ({ ...previous, [label]: true }));
+    window.requestAnimationFrame(() => {
+      const target = document.getElementById(`period-heading-${label}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  }
+  const sections = groups.map(({ label, shows: entries, collectionPaise, finalized, missed }) => {
     const open = choices[label] ?? (label === defaultGroup);
     const count = entries.length;
     const pending = count - finalized - missed;
     return (
       <div className="show-period" data-period={label} key={label}>
         <h2>
-          <button type="button" className="show-period__toggle" aria-expanded={open}
+          <button type="button" className="show-period__toggle" id={`period-heading-${label}`} aria-expanded={open}
             aria-controls={`period-${label}`}
             onClick={() => setChoices(previous => ({ ...previous, [label]: !open }))}>
             <span className="show-period__name">{label}</span>
@@ -257,6 +319,12 @@ function ShowPeriods({ shows }) {
       </div>
     );
   });
+  return (
+    <div className="show-periods">
+      {sections}
+      {groups.length > 1 && <PeriodJumpBar groups={groups} onJump={jumpToPeriod} />}
+    </div>
+  );
 }
 
 function ShowCard({ show }) {
@@ -885,7 +953,7 @@ export default function App() {
                   viewMode === "movies"
                     ? movieGroups.map((movie) => <MovieCard key={movie.key} movie={movie} />)
                     : data.venue.code === "ALL"
-                      ? <div className="show-periods"><ShowPeriods key={data.date} shows={currentShows} /></div>
+                      ? <ShowPeriods key={data.date} shows={currentShows} />
                       : <ShowList shows={currentShows} />
                 ) : (
                   <div className="empty"><strong>No shows found for this date.</strong><span>Choose another date or refresh the dashboard.</span></div>
