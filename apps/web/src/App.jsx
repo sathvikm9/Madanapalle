@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { demoDashboard } from "./demo.js";
 import { groupShowsByMovie, sortMovieGroups } from "./movieGroups.js";
 import { sortShowsForDisplay } from "./showOrder.js";
+import { groupShowsByPeriod, showPeriodLabel } from "./showPeriods.js";
 import { buildMoviesCopyText, buildShowsCopyText } from "./copyData.js";
 import AnalyticsAssistant from "./AnalyticsAssistant.jsx";
 import NotificationSettings from "./NotificationSettings.jsx";
@@ -198,6 +199,64 @@ function InstallCard({ installPrompt, onInstalled, previewPlatform, requested = 
       )}
     </aside>
   );
+}
+
+function ShowList({ shows }) {
+  return (
+    <div className="show-list">
+      {shows.map(show => <ShowCard key={show.id} show={show} />)}
+    </div>
+  );
+}
+
+function ShowPeriods({ shows }) {
+  const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
+  // Recheck IST when resuming the PWA, even on dates that don't auto-refresh.
+  const [current, setCurrent] = useState(() => showPeriodLabel(new Date()));
+  const [choices, setChoices] = useState({});
+  useEffect(() => {
+    function syncPeriod() {
+      if (document.visibilityState === "visible") setCurrent(showPeriodLabel(new Date()));
+    }
+    syncPeriod();
+    document.addEventListener("visibilitychange", syncPeriod);
+    window.addEventListener("pageshow", syncPeriod);
+    return () => {
+      document.removeEventListener("visibilitychange", syncPeriod);
+      window.removeEventListener("pageshow", syncPeriod);
+    };
+  }, [shows]);
+  const defaultGroup = current === "EMS" && !groups.some(group => group.label === "EMS")
+    ? groups[0]?.label : current;
+  return groups.map(({ label, shows: entries, collectionPaise, finalized, missed }) => {
+    const open = choices[label] ?? (label === defaultGroup);
+    const count = entries.length;
+    const pending = count - finalized - missed;
+    return (
+      <div className="show-period" data-period={label} key={label}>
+        <h2>
+          <button type="button" className="show-period__toggle" aria-expanded={open}
+            aria-controls={`period-${label}`}
+            onClick={() => setChoices(previous => ({ ...previous, [label]: !open }))}>
+            <span className="show-period__name">{label}</span>
+            <span className="show-period__count">{count} {count === 1 ? "Show" : "Shows"}</span>
+            <span className="show-period__result">
+              {finalized > 0 ? <strong>{money.format(collectionPaise / 100)}</strong>
+                : !missed && <span>Pending</span>}
+              {missed > 0 && <small className="show-period__missed">{missed} missed</small>}
+              {pending > 0 && pending < count && <small>{pending} pending</small>}
+            </span>
+            <svg className="show-period__arrow" aria-hidden="true" viewBox="0 0 16 16" fill="none">
+              <path d="m3 6 5 5 5-5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+            </svg>
+          </button>
+        </h2>
+        <div id={`period-${label}`} hidden={!open}>
+          <ShowList shows={entries} />
+        </div>
+      </div>
+    );
+  });
 }
 
 function ShowCard({ show }) {
@@ -821,11 +880,13 @@ export default function App() {
                 theatres={THEATRE_OPTIONS}
               />
             ) : <>
-              <section className={viewMode === "movies" ? "movie-list" : "show-list"} aria-live="polite">
+              <section className={viewMode === "movies" ? "movie-list" : undefined} aria-live="polite">
                 {currentShows.length ? (
                   viewMode === "movies"
                     ? movieGroups.map((movie) => <MovieCard key={movie.key} movie={movie} />)
-                    : currentShows.map((show) => <ShowCard key={show.id} show={show} />)
+                    : data.venue.code === "ALL"
+                      ? <div className="show-periods"><ShowPeriods key={data.date} shows={currentShows} /></div>
+                      : <ShowList shows={currentShows} />
                 ) : (
                   <div className="empty"><strong>No shows found for this date.</strong><span>Choose another date or refresh the dashboard.</span></div>
                 )}
