@@ -45,7 +45,8 @@ const SERVER_LOW_COUNT_SQL = `(
 
 // A provider's current listings are not a historical schedule. Select one
 // session per theatre/time: a saved final first, then the live listing, then
-// an attempted final that failed. Obsolete, unattempted listings stay out.
+// a failed final. A window can expire before the first attempt. A removed
+// listing without a failed job or saved final still stays out.
 export function serverSlotSql(alias) {
   return `${alias}.id=(
     SELECT slot.id FROM bms_testing_shows slot
@@ -57,7 +58,7 @@ export function serverSlotSql(alias) {
       AND slot.show_date=${alias}.show_date
       AND slot.start_at=${alias}.start_at
       AND (captured.id IS NOT NULL OR slot.is_current=1
-        OR (job.status='failed' AND job.attempts>0))
+        OR job.status='failed')
     ORDER BY (captured.id IS NOT NULL) DESC, slot.is_current DESC, slot.id DESC
     LIMIT 1
   )`;

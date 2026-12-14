@@ -24,11 +24,11 @@ function migrationSql() {
     .map(name => readFileSync(path.join(directory, name), "utf8")).join("\n");
 }
 
-testIfSqlite("attempted finals survive delisting but do not displace a replacement or a saved result", () => {
+testIfSqlite("expired finals survive delisting even with no attempts, without displacing replacements or saved results", () => {
   const fixture = `
     WITH slots(id, code, current) AS (VALUES
       (1,'RTDM',0), (2,'SUTD',0), (3,'SKMD',1), (4,'SKMD',0), (5,'ASRM',0), (6,'ASRM',0),
-      (7,'MSDR',1))
+      (7,'MSDR',1), (8,'SCM',0))
     INSERT INTO bms_testing_shows (id,natural_key,venue_code,venue_name,show_date,show_date_code,
       show_time_code,show_time_label,start_at,cutoff_at,capture_at,final_capture_at,session_id,
       event_code,movie_title,is_current,discovered_at,last_seen_at,created_at,updated_at)
@@ -36,7 +36,7 @@ testIfSqlite("attempted finals survive delisting but do not displace a replaceme
       '2026-12-13T12:30:00Z','cutoff','due','due',id,'event','Movie '||id,current,'a','a','a','a' FROM slots;
     INSERT INTO bms_testing_capture_jobs (testing_show_id,phase,due_at,deadline_at,next_attempt_at,
       status,attempts,created_at,updated_at)
-    SELECT id,'final','due','deadline','next','failed',id<>2,'a','a' FROM bms_testing_shows WHERE id IN (1,2,4,6,7);
+    SELECT id,'final','due','deadline','next','failed',id NOT IN (2,8),'a','a' FROM bms_testing_shows WHERE id IN (1,4,6,7,8);
     INSERT INTO bms_testing_snapshots (testing_show_id,phase,captured_at,capacity,available,sold,
       collection_paise,occupancy_percent,categories_json,created_at)
     VALUES (5,'final','a',100,70,30,300000,30,'[]','a');
@@ -48,7 +48,7 @@ testIfSqlite("attempted finals survive delisting but do not displace a replaceme
     SELECT movie_title FROM effective_schedules ORDER BY movie_title;`);
   assert.deepEqual(result.trim().split("\n"), [
     "Movie 1|missed||", "Movie 3|scheduled||", "Movie 5|completed|30|300000", "Movie 7|missed||",
-    "Movie 1", "Movie 3", "Movie 5", "Movie 7"
+    "Movie 8|missed||", "Movie 1", "Movie 3", "Movie 5", "Movie 7", "Movie 8"
   ]);
 });
 

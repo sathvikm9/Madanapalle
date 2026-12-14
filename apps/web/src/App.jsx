@@ -202,6 +202,7 @@ function InstallCard({ installPrompt, onInstalled, previewPlatform, requested = 
 
 function ShowCard({ show }) {
   const [open, setOpen] = useState(false);
+  const manual = show.snapshot?.source === "manual-user-reported";
   const estimated = Boolean(show.snapshot?.isEstimated || show.snapshot?.source?.includes("ticketnew-summary-estimate"));
   const prices = (show.snapshot?.categories || show.advertisedCategories || []).map((category) => ({
     name: category.name,
@@ -237,7 +238,9 @@ function ShowCard({ show }) {
             </>
           ) : (
             <div className="pending-copy">
-              <strong>Pending - {formatDisplayTime(show.cutoffAt)}</strong>
+              {show.status === "missed"
+                ? <strong>Missing capture</strong>
+                : <strong>Pending - {formatDisplayTime(show.cutoffAt)}</strong>}
             </div>
           )}
         </div>
@@ -248,7 +251,7 @@ function ShowCard({ show }) {
           <div className={`show-card__capture${estimated ? " show-card__capture--estimated" : ""}`}>
             <i aria-hidden="true" />
             <span>
-              <small>{estimated ? "Estimate saved" : "Captured"}</small>
+              <small>{manual ? "Manually entered" : estimated ? "Estimate saved" : "Captured"}</small>
               <time>{dateTime.format(new Date(show.snapshot.capturedAt))}</time>
               <b className="show-card__capture-occupancy">· {show.snapshot.occupancyPercent}%</b>
               {estimated ? <em>TicketNew summary</em> : null}
@@ -267,7 +270,7 @@ function ShowCard({ show }) {
           <p className="show-card__adjustment-note">
             Captured <strong>{number.format(show.snapshot.rawSold)}</strong> seats · marked as <strong>0</strong>
           </p>
-        ) : (
+        ) : manual && !prices.length ? null : (
           <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
             <span>{open ? "Hide prices" : "Price breakdown"}</span>
             <i aria-hidden="true">⌄</i>

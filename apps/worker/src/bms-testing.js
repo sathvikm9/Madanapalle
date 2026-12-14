@@ -1567,14 +1567,13 @@ async function saveDiscovery(db, venue, showDate, shows, now) {
       ));
   }
   if (releaseStatements.length) await db.batch(releaseStatements);
-  // Replaced sessions must not expire later as capture failures. The current
-  // schedule row owns the slot; an unattempted obsolete job has no data worth
-  // retaining and must not create a false failure or notification.
+  // Retire obsolete future listings, but don't erase an already due final
+  // before the scheduler can record its expiry (even with zero attempts).
   await db.prepare(`DELETE FROM bms_testing_capture_jobs
-    WHERE status='pending' AND testing_show_id IN (
+    WHERE status='pending' AND attempts=0 AND due_at>? AND testing_show_id IN (
       SELECT id FROM bms_testing_shows
       WHERE venue_code=? AND show_date=? AND is_current=0
-    )`).bind(venue.venueCode, showDate).run();
+    )`).bind(now, venue.venueCode, showDate).run();
   const rows = await db.prepare("SELECT id, venue_code, capture_at, final_capture_at, cutoff_at FROM bms_testing_shows WHERE venue_code=? AND show_date=? AND is_current=1")
     .bind(venue.venueCode, showDate).all();
   const jobs = [];
