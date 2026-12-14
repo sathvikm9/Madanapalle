@@ -263,12 +263,12 @@ function PeriodJumpBar({ groups, onJump }) {
   );
 }
 
-function ShowPeriods({ shows }) {
+function ShowPeriods({ shows, isToday }) {
   const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
-  // Recheck IST when resuming the PWA, even on dates that don't auto-refresh.
-  const [current, setCurrent] = useState(() => showPeriodLabel(new Date()));
+  const [current, setCurrent] = useState(() => isToday ? showPeriodLabel(new Date()) : null);
   const [choices, setChoices] = useState({});
   useEffect(() => {
+    if (!isToday) return;
     function syncPeriod() {
       if (document.visibilityState === "visible") setCurrent(showPeriodLabel(new Date()));
     }
@@ -279,7 +279,7 @@ function ShowPeriods({ shows }) {
       document.removeEventListener("visibilitychange", syncPeriod);
       window.removeEventListener("pageshow", syncPeriod);
     };
-  }, [shows]);
+  }, [isToday, shows]);
   const defaultGroup = current === "EMS" && !groups.some(group => group.label === "EMS")
     ? groups[0]?.label : current;
   function jumpToPeriod(label) {
@@ -291,7 +291,7 @@ function ShowPeriods({ shows }) {
     });
   }
   const sections = groups.map(({ label, shows: entries, collectionPaise, finalized, missed }) => {
-    const open = choices[label] ?? (label === defaultGroup);
+    const open = choices[label] ?? (isToday && label === defaultGroup);
     const count = entries.length;
     const pending = count - finalized - missed;
     return (
@@ -953,7 +953,7 @@ export default function App() {
                   viewMode === "movies"
                     ? movieGroups.map((movie) => <MovieCard key={movie.key} movie={movie} />)
                     : data.venue.code === "ALL"
-                      ? <ShowPeriods key={data.date} shows={currentShows} />
+                      ? <ShowPeriods key={data.date} shows={currentShows} isToday={data.date === latestDate} />
                       : <ShowList shows={currentShows} />
                 ) : (
                   <div className="empty"><strong>No shows found for this date.</strong><span>Choose another date or refresh the dashboard.</span></div>
