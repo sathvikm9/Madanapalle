@@ -32,6 +32,7 @@ import {
   executeCaptureCluster,
   fetchBmsTestingCapture,
   fetchDistrictTheatreSchedule,
+  fetchDistrictTestingCaptureBrowser,
   launchCaptureBrowser,
   normalizeServiceShows,
   nextBmsDiscoveryAt,
@@ -404,7 +405,7 @@ test("provider capture windows use BMS cutoff while protecting Mini and District
     deadlineAt: "2026-11-27T05:59:55.000Z"
   });
   assert.deepEqual(serverCaptureWindow("SCM", "2026-11-27T05:45:00.000Z"), {
-    dueAt: "2026-11-27T05:44:30.000Z",
+    dueAt: "2026-11-27T05:44:20.000Z",
     deadlineAt: "2026-11-27T05:44:50.000Z"
   });
 });
@@ -690,7 +691,7 @@ test("District discovery preserves Sai Chitra's exact session route and class pr
   assert.equal(shows[0].sessionId, "35453__1795843800__753__2326006");
   assert.equal(shows[0].startAt, "2026-11-28T05:30:00.000Z");
   assert.equal(shows[0].cutoffAt, "2026-11-28T05:45:00.000Z");
-  assert.equal(shows[0].finalCaptureAt, "2026-11-28T05:44:30.000Z");
+  assert.equal(shows[0].finalCaptureAt, "2026-11-28T05:44:20.000Z");
   assert.equal(shows[0].releaseDate, "2026-11-28");
   assert.equal(shows[0].movieMetadataProvider, "district");
   assert.equal(shows[0].movieMetadataEventCode, "MV225928");
@@ -737,7 +738,7 @@ test("District capture waits for the exact show control to hydrate", async () =>
       assert.equal(target.encodedSession, "4903-session-exact");
       assert.equal(target.showTimeLabel, "02:15 PM");
       checks += 1;
-      return checks === 3;
+      return { match: checks === 3 ? "session" : null };
     }
   };
   const selected = await activateDistrictSessionControl(page, {
@@ -757,7 +758,7 @@ test("District capture waits for the exact show control to hydrate", async () =>
 
 test("District capture fails closed when the exact show control never appears", async () => {
   let waits = 0;
-  const selected = await activateDistrictSessionControl({ evaluate: async () => false }, {
+  const selected = await activateDistrictSessionControl({ evaluate: async () => ({ match: null }) }, {
     encodedSession: "missing-session",
     showTimeLabel: "09:15 PM"
   }, {
@@ -766,6 +767,104 @@ test("District capture fails closed when the exact show control never appears", 
   });
   assert.equal(selected, false);
   assert.equal(waits, 2);
+});
+
+function districtReplay(outcomes, remaining = 40_000) {
+  const cutoff = Date.parse("2026-12-16T16:00:00Z");
+  let now = cutoff - remaining;
+  const show = {
+    venue_code: "SCM", show_date: "2026-12-16", show_time_label: "09:15 PM", session_id: "night",
+    cutoff_at: new Date(cutoff).toISOString(),
+    provider_url: "https://www.district.in/movies/seat-layout/test?encsessionid=4903-night-test",
+    advertised_categories_json: JSON.stringify([
+      { name: "RESERVED CL", listPricePaise: 10500 }, { name: "FIRST CL", listPricePaise: 8400 }
+    ])
+  };
+  const pages = [], opened = [], closed = [], clicked = [];
+  const browser = {
+    async newPage() {
+      const index = opened.length;
+      const outcome = outcomes[index];
+      opened.push(cutoff - now);
+      return {
+        setViewport() {}, setExtraHTTPHeaders() {},
+        async close() { closed.push(index); },
+        async goto(_url, options) {
+          assert.ok(options.timeout <= 6000);
+          if (outcome === "timeout") {
+            now += options.timeout;
+            throw new Error("Navigation timed out");
+          }
+          return { status: () => typeof outcome === "number" ? outcome : 200 };
+        },
+        async content() {
+          const sessions = [{ showDate: show.show_date, sid: outcome === "removed" ? "other" : "night" }];
+          const cinemaSessions = { "49032026-12-16": { pageData: { sessions } } };
+          const state = { props: { pageProps: { initialState: { cinemaSessions } } } };
+          return '<script id="__NEXT_DATA__">' + JSON.stringify(state) + '</script>';
+        },
+        async evaluate(_fn, target) {
+          if (target) {
+            if (outcome === "removed" || outcome === "missing") return { match: null, links: 0 };
+            clicked.push(cutoff - now);
+            return { match: "session", links: 1 };
+          }
+          const labels = Array.from({ length: 424 }, (_, i) => i < 317
+            ? "available seat " + (i + 1) + ", class RESERVED CL, price 105"
+            : "available seat " + (i - 316) + ", class FIRST CL, price 84");
+          if (outcome === "partial") labels.pop();
+          return {
+            href: outcome === "wrong" ? show.provider_url.replace("night", "day") : show.provider_url,
+            text: "", labels
+          };
+        }
+      };
+    }
+  };
+  return { pages, opened, closed, clicked, run: () => fetchDistrictTestingCaptureBrowser({ BROWSER: {} }, show, {
+    browser, districtPages: pages, clock: () => now, sleepImpl: async ms => { now += ms; }
+  }) };
+}
+
+test("Sai Chitra opens early but waits until T-30 to read, retrying missing controls on a fresh page", async () => {
+  const replay = districtReplay(["missing", "ok"]);
+  const result = await replay.run();
+  assert.equal(result.capacity, 424);
+  assert.equal(result.sold, 0);
+  assert.deepEqual(replay.opened, [40000, 27000]);
+  assert.deepEqual(replay.closed, [0, 1]);
+  assert.deepEqual(replay.clicked, [27000]);
+  assert.equal(replay.pages[0].listing, "listed");
+  assert.equal(replay.pages[0].errorCode, "session_control_missing");
+  assert.equal(replay.pages[1].sessionMatched, true);
+  assert.equal(replay.pages[1].seatCount, 424);
+});
+
+test("District diagnostics separate navigation timeout from absent listing; no unsafe retries", async () => {
+  const replay = districtReplay(["timeout", "removed"]);
+  await assert.rejects(replay.run(), { code: "session_control_missing" });
+  assert.equal(replay.pages[0].stage, "navigation");
+  assert.equal(replay.pages[1].listing, "absent_from_schedule");
+  assert.deepEqual(replay.closed, [0, 1]);
+  for (const outcome of [403, 429, "wrong"]) {
+    const blocked = districtReplay([outcome]);
+    await assert.rejects(blocked.run(), outcome === "wrong" ? { code: "session_route_mismatch" } : { status: outcome });
+    assert.equal(blocked.pages.length, 1);
+  }
+  const late = districtReplay(["missing"], 13000);
+  await assert.rejects(late.run(), { code: "session_control_missing" });
+  assert.equal(late.pages.length, 1);
+  const expired = districtReplay([], 9000);
+  await assert.rejects(expired.run(), { code: "capture_window_expired" });
+  assert.equal(expired.pages.length, 0);
+});
+
+test("District does not record partial seat maps and never opens a third page", async () => {
+  const replay = districtReplay(["partial", "partial"]);
+  await assert.rejects(replay.run(), { code: "seat_layout_not_ready" });
+  assert.deepEqual(replay.clicked, [30000, 22000]);
+  assert.equal(replay.pages[1].seatCount, 423);
+  assert.deepEqual(replay.closed, [0, 1]);
 });
 
 test("capture-service discovery schedules Ravi in the twentieth minute", () => {

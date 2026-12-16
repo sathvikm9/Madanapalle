@@ -29,7 +29,9 @@ const CAPTURE_RETRY_MS = 5_000;
 const BMS_CAPTURE_DEADLINE_AFTER_CUTOFF_MS = 45_000;
 const MINI_CAPTURE_BEFORE_CUTOFF_MS = 25_000;
 const MINI_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 5_000;
-const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 30_000;
+// Prepare the theatre page early, but only request the live seat map at T-30s.
+const DISTRICT_CAPTURE_BEFORE_CUTOFF_MS = 40_000;
+const DISTRICT_SEAT_READ_BEFORE_CUTOFF_MS = 30_000;
 const DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS = 10_000;
 export const BMS_TESTING_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
 export const BMS_BOOKING_WATCH_VENUE_CODES = Object.freeze(["RTDM", "ASRM", "SKMD", "MSDR", "SUTD", "SCM"]);
@@ -878,44 +880,83 @@ async function fetchBmsTestingCaptureBrowser(env, show, options = {}) {
 }
 
 export async function activateDistrictSessionControl(page, show, options = {}) {
-  const attempts = Number.isInteger(options.attempts) ? options.attempts : 48;
+  const attempts = Number.isInteger(options.attempts) ? options.attempts : 13;
   const sleepImpl = options.sleepImpl || sleep;
+  const clock = options.clock || Date.now;
+  const until = Math.min(clock() + 3_000, options.deadline ?? Infinity);
   const target = {
     encodedSession: String(show.encodedSession || ""),
     showTimeLabel: String(show.showTimeLabel || show.show_time_label || "")
   };
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const selected = await page.evaluate((expected) => {
+  for (let attempt = 0; attempt < attempts && clock() < until; attempt += 1) {
+    const evaluation = page.evaluate((expected) => {
       const normalizeTime = (value) => {
         const match = String(value || "").toUpperCase().match(/\b(\d{1,2}):(\d{2})\s*(AM|PM)\b/);
         return match ? `${String(Number(match[1])).padStart(2, "0")}:${match[2]} ${match[3]}` : "";
       };
-      const exactAnchor = Array.from(document.querySelectorAll('a[href*="/movies/seat-layout/"]')).find((anchor) => {
+      const anchors = Array.from(document.querySelectorAll('a[href*="/movies/seat-layout/"]'));
+      const exactAnchor = anchors.find((anchor) => {
         try {
           const candidate = new URL(anchor.href, location.origin);
           return candidate.searchParams.get("encsessionid") === expected.encodedSession;
         } catch { return false; }
       });
-      const exactControl = exactAnchor?.closest?.('[role="button"]');
-      if (exactControl) {
-        exactControl.click();
-        return true;
+      if (exactAnchor) {
+        const control = exactAnchor.closest('[role="button"],button') || exactAnchor;
+        if (!control.matches(':disabled,[aria-disabled="true"]')) {
+          control.click();
+          return { match: "session", links: anchors.length };
+        }
+        return { match: null, disabled: true, links: anchors.length };
       }
       const expectedTime = normalizeTime(expected.showTimeLabel);
-      const controls = Array.from(document.querySelectorAll('[role="button"]')).filter((control) =>
-        normalizeTime(control.innerText || control.textContent) === expectedTime
+      const controls = Array.from(document.querySelectorAll('[role="button"],button')).filter((control) =>
+        expectedTime && normalizeTime(control.innerText || control.textContent) === expectedTime
       );
-      if (controls.length !== 1) return false;
-      controls[0].click();
-      return true;
+      const stats = { links: anchors.length, timeMatches: controls.length, match: null };
+      const control = controls[0];
+      if (controls.length === 1 && !control.matches(':disabled,[aria-disabled="true"]') &&
+          !anchors.some(anchor => control.contains(anchor) || anchor.contains(control))) {
+        control.click();
+        stats.match = "time";
+      }
+      return stats;
     }, target);
-    if (selected) return true;
-    if (attempt + 1 < attempts) await sleepImpl(250);
+    // A stalled browser evaluation must not consume the fresh-page retry window.
+    let timer;
+    let result;
+    try {
+      result = await Promise.race([evaluation, new Promise(resolve => {
+        timer = setTimeout(() => resolve({ match: null, timedOut: true }), Math.max(0, until - clock()));
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (options.diagnostics) Object.assign(options.diagnostics, result, { checks: attempt + 1 });
+    if (result.timedOut) return false;
+    if (result.match) return true;
+    const remaining = until - clock();
+    if (attempt + 1 < attempts && remaining > 0) await sleepImpl(Math.min(250, remaining));
   }
   return false;
 }
 
-async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
+function districtListingEvidence(html, venue, show) {
+  try {
+    const date = show.show_date || show.showDate;
+    const payload = districtCinemaPayload(districtNextData(html), venue, date);
+    const sessions = [
+      ...(payload.pageData?.sessions || []),
+      ...(payload.pageData?.arrangedSessions || payload.arrangedSessions || []).flatMap(group => group.sessions || [])
+    ].filter(session => session.showDate === date && session.sid);
+    if (sessions.some(session => String(session.sid) === String(show.session_id))) return "listed";
+    return sessions.length ? "absent_from_schedule" : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
   const venue = venueForCode(show.venue_code || show.venueCode);
   if (venue?.venueCode !== "SCM") {
     throw new BmsUpstreamError("District capture is approved only for Sai Chitra", {
@@ -940,72 +981,137 @@ async function fetchDistrictTestingCaptureBrowser(env, show, options = {}) {
       stage: "district_capture"
     });
   }
-  return withDistrictBrowser(env, async (page) => {
-    // District does not initialize its seat-map state when a fresh browser is
-    // sent directly to the seat URL. Start at the theatre page and activate the
-    // exact show control, matching the same client-side path a user follows.
-    const theatreUrl = new URL(venue.districtUrl);
-    theatreUrl.searchParams.set("fromdate", show.show_date || show.showDate);
-    const response = await page.goto(theatreUrl.toString(), { waitUntil: "domcontentloaded", timeout: 20_000 });
-    const html = await page.content();
-    assertBrowserPage(html, response?.status(), "theatre schedule request", "District");
-    // Never use the server-rendered session summary as a final capture. District's
-    // sAvail values can lag behind the rendered seat map by dozens of seats. The
-    // extension's authoritative captures and the 29-30 Nov production audit both
-    // proved that only the hydrated seat map reflects the live final state.
-    // Wait for the exact session control and count every rendered seat instead.
-    const selected = await activateDistrictSessionControl(page, {
-      encodedSession,
-      showTimeLabel: show.show_time_label || show.showTimeLabel
+  const clock = options.clock || Date.now;
+  const wait = options.sleepImpl || sleep;
+  const cutoff = Date.parse(show.cutoff_at || show.cutoffAt);
+  const readAt = cutoff - DISTRICT_SEAT_READ_BEFORE_CUTOFF_MS;
+  const deadline = Math.min(cutoff - DISTRICT_CAPTURE_DEADLINE_BEFORE_CUTOFF_MS,
+    show.job_deadline_at ? Date.parse(show.job_deadline_at) : Infinity);
+  if (!Number.isFinite(deadline) || deadline <= clock()) {
+    throw new BmsUpstreamError("District capture window expired", {
+      code: "capture_window_expired", stage: "district_capture"
     });
-    if (!selected) {
-      throw new BmsUpstreamError("District theatre page did not expose the exact Sai Chitra show control", {
-        code: "session_control_missing",
-        stage: "district_capture"
-      });
+  }
+  // Retry within this job, not after other theatres in the cluster finish.
+  // Each pass closes its own page, while retaining the same browser and lease.
+  const pages = options.districtPages || [];
+  for (let pass = 1; pass <= 2; pass++) {
+    const started = clock();
+    const diagnostics = { page: pass, stage: "open", startedAt: new Date(started).toISOString() };
+    pages.push(diagnostics);
+    try {
+      return await withDistrictBrowser(env, async page => {
+        let timer;
+        try {
+          return await Promise.race([
+            readDistrictPage(page, show, venue, encodedSession, { clock, wait, readAt, deadline, diagnostics }),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => reject(new BmsUpstreamError("District capture deadline reached", {
+                code: "capture_window_expired", stage: diagnostics.stage
+              })), Math.max(0, deadline - clock()));
+            })
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }, options.browser);
+    } catch (error) {
+      diagnostics.errorCode = error.code;
+      const transient = ["browser_request_failed", "session_control_missing", "seat_layout_not_ready"].includes(error.code)
+        || (error.code === "http_error" && error.status >= 500);
+      if (!transient || [403, 429].includes(error.status) || pass === 2 || deadline - clock() < 5_000) throw error;
+    } finally {
+      diagnostics.durationMs = clock() - started;
     }
-    const expectedCapacity = venue.layoutCategories.reduce((sum, item) => sum + Number(item.capacity), 0);
-    let labels = [];
-    let providerMessage = "";
-    let currentSession = "";
-    const started = Date.now();
-    while (Date.now() - started < 20_000) {
-      const state = await page.evaluate(() => ({
-        href: location.href,
-        labels: Array.from(
-          document.querySelectorAll('[aria-label^="available" i], [aria-label^="unavailable" i]')
-        ).map((seat) => seat.getAttribute("aria-label")).filter(Boolean),
-        text: document.body?.innerText || ""
-      }));
-      labels = state.labels;
-      providerMessage = state.text;
-      currentSession = "";
-      try { currentSession = new URL(state.href).searchParams.get("encsessionid") || ""; } catch { /* Keep waiting. */ }
-      if (currentSession === encodedSession && labels.length === expectedCapacity) break;
-      await sleep(250);
-    }
-    if (!labels.length) {
-      const full = fullCapacityCapture(show, providerMessage);
-      if (full) return full;
-      throw new BmsUpstreamError("District live seat map did not render before the capture deadline", {
-        code: "seat_layout_not_ready",
-        stage: "district_seat_layout"
-      });
-    }
-    if (currentSession !== encodedSession) {
-      throw new BmsUpstreamError("District live seat map opened a different Sai Chitra session", {
-        code: "session_route_mismatch",
-        stage: "district_seat_layout"
-      });
-    }
-    try { return parseDistrictSeatCategories(labels, show); }
-    catch (error) {
-      throw new BmsUpstreamError(error.message || "District seat layout validation failed", {
-        code: "seat_layout_validation_failed",
-        stage: "district_seat_layout"
-      });
-    }
-  }, options.browser);
+  }
+}
+
+async function readDistrictPage(page, show, venue, encodedSession, timing) {
+  const { clock, wait, readAt, deadline, diagnostics } = timing;
+  // District does not initialize its seat-map state when a fresh browser is
+  // sent directly to the seat URL. Start at the theatre page and activate the
+  // exact show control, matching the same client-side path a user follows.
+  const theatreUrl = new URL(venue.districtUrl);
+  theatreUrl.searchParams.set("fromdate", show.show_date || show.showDate);
+  diagnostics.stage = "navigation";
+  const response = await page.goto(theatreUrl.toString(), {
+    waitUntil: "domcontentloaded", timeout: Math.max(1, Math.min(6_000, deadline - clock()))
+  });
+  diagnostics.httpStatus = response?.status() ?? null;
+  diagnostics.loadedMs = clock() - Date.parse(diagnostics.startedAt);
+  assertBrowserPage("", diagnostics.httpStatus, "theatre schedule request", "District");
+  const html = await page.content();
+  assertBrowserPage(html, diagnostics.httpStatus, "theatre schedule request", "District");
+  diagnostics.listing = districtListingEvidence(html, venue, show);
+  if (clock() < readAt) await wait(readAt - clock());
+  diagnostics.stage = "show_control";
+  // Never use the server-rendered session summary as a final capture. District's
+  // sAvail values can lag behind the rendered seat map by dozens of seats. The
+  // extension's authoritative captures and the 29-30 Nov production audit both
+  // proved that only the hydrated seat map reflects the live final state.
+  // Wait for the exact session control and count every rendered seat instead.
+  const selected = await activateDistrictSessionControl(page, {
+    encodedSession,
+    showTimeLabel: show.show_time_label || show.showTimeLabel
+  }, { clock, sleepImpl: wait, deadline, diagnostics });
+  if (!selected) {
+    throw new BmsUpstreamError("District theatre page did not expose the exact Sai Chitra show control", {
+      code: "session_control_missing",
+      stage: "district_capture"
+    });
+  }
+  diagnostics.stage = "seat_map";
+  const expectedCapacity = venue.layoutCategories.reduce((sum, item) => sum + Number(item.capacity), 0);
+  let labels = [];
+  let providerMessage = "";
+  let currentSession = "";
+  const mapDeadline = Math.min(deadline, clock() + 8_000);
+  while (clock() < mapDeadline) {
+    const state = await page.evaluate(() => ({
+      href: location.href,
+      labels: Array.from(
+        document.querySelectorAll('[aria-label^="available" i], [aria-label^="unavailable" i]')
+      ).map((seat) => seat.getAttribute("aria-label")).filter(Boolean),
+      text: document.body?.innerText || ""
+    }));
+    labels = state.labels;
+    providerMessage = state.text;
+    currentSession = "";
+    try { currentSession = new URL(state.href).searchParams.get("encsessionid") || ""; } catch { /* Keep waiting. */ }
+    diagnostics.sessionMatched = currentSession === encodedSession;
+    diagnostics.seatCount = labels.length;
+    if (currentSession === encodedSession && labels.length === expectedCapacity) break;
+    await wait(Math.max(0, Math.min(250, mapDeadline - clock())));
+  }
+  if (clock() >= deadline) {
+    throw new BmsUpstreamError("District seat read exceeded its capture deadline", {
+      code: "capture_window_expired", stage: "district_seat_layout"
+    });
+  }
+  if (!labels.length && currentSession === encodedSession &&
+      /\bsold\s*out\b|\bno available seats?\b|\bno seats? (?:are )?available\b/i.test(providerMessage)) {
+    const full = fullCapacityCapture(show, providerMessage);
+    if (full) return full;
+  }
+  if (labels.length !== expectedCapacity) {
+    throw new BmsUpstreamError("District live seat map did not render before the capture deadline", {
+      code: "seat_layout_not_ready",
+      stage: "district_seat_layout"
+    });
+  }
+  if (currentSession !== encodedSession) {
+    throw new BmsUpstreamError("District live seat map opened a different Sai Chitra session", {
+      code: "session_route_mismatch",
+      stage: "district_seat_layout"
+    });
+  }
+  try { return parseDistrictSeatCategories(labels, show); }
+  catch (error) {
+    throw new BmsUpstreamError(error.message || "District seat layout validation failed", {
+      code: "seat_layout_validation_failed",
+      stage: "district_seat_layout"
+    });
+  }
 }
 
 function extractJson(text, marker) {
@@ -2383,6 +2489,7 @@ async function runCaptureJob(env, job, options, browser, reservedAt) {
   if (scheduledWaitMs) await sleep(scheduledWaitMs);
   const started = new Date().toISOString();
   const attempt = Number(job.job_attempts || 0) + 1;
+  const diagnostics = job.venue_code === "SCM" ? { districtPages: [] } : {};
   try {
     if (new Date(started).getTime() > new Date(job.job_deadline_at).getTime()) {
       throw new BmsUpstreamError("Capture window expired before the provider request started", {
@@ -2390,7 +2497,7 @@ async function runCaptureJob(env, job, options, browser, reservedAt) {
         stage: "scheduler_window"
       });
     }
-    const serviceCapture = await captureVenueFromService(env, job, { ...options, browser });
+    const serviceCapture = await captureVenueFromService(env, job, { ...options, browser, ...diagnostics });
     const result = serviceCapture.result;
     const serviceCapturedAt = new Date(serviceCapture.capturedAt);
     const captured = Number.isFinite(serviceCapturedAt.getTime()) ? serviceCapturedAt.toISOString() : new Date().toISOString();
@@ -2418,6 +2525,7 @@ async function runCaptureJob(env, job, options, browser, reservedAt) {
       type: "capture", venue: job.venue_code, date: job.show_date, showId: job.id,
       phase: job.job_phase, status: "succeeded", attempt, started, finished: captured,
       details: {
+        ...diagnostics,
         stage: "completed",
         evidence: result.captureEvidence || "seat_layout",
         unavailable: result.sold,
@@ -2436,7 +2544,8 @@ async function runCaptureJob(env, job, options, browser, reservedAt) {
     const finished = new Date().toISOString();
     const wait = error.status === 429 ? Math.max(error.retryAfterMs || 0, RATE_LIMIT_RETRY_MS) : CAPTURE_RETRY_MS;
     const next = addMs(finished, wait);
-    const retry = attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
+    // District already used its bounded fresh-page retry under this lease.
+    const retry = !diagnostics.districtPages && attempt < 3 && next <= job.job_deadline_at && error.status !== 403;
     await env.DB.prepare("UPDATE bms_testing_capture_jobs SET status=?, lease_expires_at=NULL, next_attempt_at=?, last_error=?, updated_at=? WHERE id=?")
       .bind(retry ? "pending" : "failed", next, error.message, finished, job.job_id).run();
     if (!retry) await enqueueServerFinalizedEvent(env.DB, job, finished);
@@ -2445,6 +2554,7 @@ async function runCaptureJob(env, job, options, browser, reservedAt) {
       phase: job.job_phase, status: retry ? "retrying" : "failed", attempt,
       started, finished, httpStatus: error.status, errorCode: error.code, error: error.message,
       details: {
+        ...diagnostics,
         stage: error.stage || "capture_request",
         durationMs: elapsedMs(started, finished),
         dueDelayMs: Math.max(0, elapsedMs(job.job_due_at, started)),

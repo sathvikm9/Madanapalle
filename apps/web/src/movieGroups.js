@@ -7,7 +7,7 @@ function normalize(value) {
 }
 
 export function movieGroupKey(show) {
-  return [show.movieTitle, show.language, show.format].map(normalize).join("|");
+  return [show.movieTitle, show.language].map(normalize).join("|");
 }
 
 export function groupShowsByMovie(shows = []) {
@@ -19,7 +19,7 @@ export function groupShowsByMovie(shows = []) {
       key,
       movieTitle: show.movieTitle || "Movie details unavailable",
       language: show.language || "",
-      format: show.format || "",
+      formats: [],
       movieRun: show.movieRun || null,
       shows: [],
       capturedShows: 0,
@@ -33,6 +33,8 @@ export function groupShowsByMovie(shows = []) {
     };
 
     group.shows.push(show);
+    const format = String(show.format || "").trim().toUpperCase();
+    if (format && !group.formats.includes(format)) group.formats.push(format);
     if (!group.movieRun && show.movieRun) group.movieRun = show.movieRun;
     if (!group.earliestStartAt || (show.startAt && show.startAt < group.earliestStartAt)) {
       group.earliestStartAt = show.startAt;
@@ -54,6 +56,7 @@ export function groupShowsByMovie(shows = []) {
 
   return Array.from(groups.values()).map((group) => ({
     ...group,
+    format: group.formats.sort().join(" / "),
     occupancyPercent: group.capacity
       ? Number(((group.ticketsSold / group.capacity) * 100).toFixed(2))
       : 0,

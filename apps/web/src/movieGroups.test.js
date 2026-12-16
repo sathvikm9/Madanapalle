@@ -17,7 +17,7 @@ function show(overrides = {}) {
   };
 }
 
-test("movie keys normalize punctuation and case while retaining language and format", () => {
+test("movie keys normalize punctuation and case while retaining language", () => {
   assert.equal(
     movieGroupKey(show({ movieTitle: "  IRUMUDI!! " })),
     movieGroupKey(show({ movieTitle: "Irumudi" }))
@@ -26,6 +26,24 @@ test("movie keys normalize punctuation and case while retaining language and for
     movieGroupKey(show({ language: "Hindi" })),
     movieGroupKey(show({ language: "Telugu" }))
   );
+});
+
+test("Avengers combines Telugu 3D and 2D across providers without merging other movies or languages", () => {
+  const shows = ["Sunil", "Sai Chitra", "Sri Krishna"].flatMap((venueShortName, i) =>
+    Array.from({ length: 5 }, (_, j) => show({
+      id: `${i}-${j}`, movieTitle: "Avengers: Doomsday", venueShortName,
+      eventCode: ["ET00526400", "OBEP3G", "ET00508621"][i], format: i === 2 ? "2D" : "3D"
+    })));
+  const groups = groupShowsByMovie([...shows,
+    show({ movieTitle: "Avengers: Doomsday", language: "English" }),
+    show({ movieTitle: "Avengers Endgame: Encore" })
+  ]);
+  assert.equal(groups.length, 3);
+  assert.equal(groups[0].format, "2D / 3D");
+  assert.equal(groups[0].shows.length, 15);
+  assert.equal(groups[0].shows.filter(s => s.format === "3D").length, 10);
+  assert.equal(groups[0].ticketsSold, 1500);
+  assert.equal(groups[0].collectionPaise, 15_000_000);
 });
 
 test("movie groups total captured snapshots and exclude missed or pending shows", () => {

@@ -466,7 +466,7 @@ function MovieCard({ movie }) {
             <div className="movie-breakdown__row" key={show.id}>
               <div className="movie-breakdown__show">
                 <strong>{show.venueShortName || show.venueName || show.venueCode}</strong>
-                <time>{show.showTime}</time>
+                <span><time>{show.showTime}</time>{movie.formats.length > 1 && show.format ? ` · ${show.format}` : ""}</span>
               </div>
               <span data-label="Tickets">{show.snapshot ? number.format(show.snapshot.sold) : "—"}</span>
               <strong data-label="Gross">{show.snapshot ? money.format(show.snapshot.collectionPaise / 100) : "—"}</strong>
