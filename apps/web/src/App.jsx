@@ -209,6 +209,10 @@ function ShowList({ shows }) {
   );
 }
 
+function periodId(label) {
+  return label.replaceAll(" ", "-");
+}
+
 function PeriodJumpBar({ groups, onJump }) {
   const navRef = useRef(null);
   const [active, setActive] = useState(null);
@@ -255,7 +259,7 @@ function PeriodJumpBar({ groups, onJump }) {
     <nav className="period-jump" aria-label="Jump to show period" ref={navRef} hidden={!active}>
       {groups.map(({ label }) => (
         <button key={label} type="button" aria-current={active === label ? "location" : undefined}
-          aria-controls={`period-${label}`} onClick={() => onJump(label)}>
+          aria-controls={`period-${periodId(label)}`} onClick={() => onJump(label)}>
           {label}
         </button>
       ))}
@@ -265,7 +269,7 @@ function PeriodJumpBar({ groups, onJump }) {
 
 function ShowPeriods({ shows, isToday }) {
   const groups = useMemo(() => groupShowsByPeriod(shows), [shows]);
-  const defaultGroup = isToday ? latestCapturedPeriod(shows) : null;
+  const defaultGroup = isToday ? latestCapturedPeriod(shows, groups) : null;
   // Preserve manual choices on refresh, resetting only when a new batch captures.
   return <PeriodList key={defaultGroup} groups={groups} defaultGroup={defaultGroup} />;
 }
@@ -275,7 +279,7 @@ function PeriodList({ groups, defaultGroup }) {
   function jumpToPeriod(label) {
     setChoices(previous => ({ ...previous, [label]: true }));
     window.requestAnimationFrame(() => {
-      const target = document.getElementById(`period-heading-${label}`);
+      const target = document.getElementById(`period-heading-${periodId(label)}`);
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: "start", behavior: "instant" });
     });
@@ -287,8 +291,8 @@ function PeriodList({ groups, defaultGroup }) {
     return (
       <div className="show-period" data-period={label} key={label}>
         <h2>
-          <button type="button" className="show-period__toggle" id={`period-heading-${label}`} aria-expanded={open}
-            aria-controls={`period-${label}`}
+          <button type="button" className="show-period__toggle" id={`period-heading-${periodId(label)}`} aria-expanded={open}
+            aria-controls={`period-${periodId(label)}`}
             onClick={() => setChoices(previous => ({ ...previous, [label]: !open }))}>
             <span className="show-period__name">{label}</span>
             <span className="show-period__count">{count} {count === 1 ? "Show" : "Shows"}</span>
@@ -303,7 +307,7 @@ function PeriodList({ groups, defaultGroup }) {
             </svg>
           </button>
         </h2>
-        <div id={`period-${label}`} hidden={!open}>
+        <div id={`period-${periodId(label)}`} hidden={!open}>
           <ShowList shows={entries} />
         </div>
       </div>

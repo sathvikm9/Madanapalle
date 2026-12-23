@@ -1253,6 +1253,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
   transform: translateX(-50%);
   width: min(460px, calc(100% - 24px));
   display: flex;
+  overflow-x: auto;
   gap: 2px;
   padding: 4px;
   border: 1px solid var(--line);
@@ -1262,6 +1263,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 26px 24px 88px; }
 }
 .period-jump button {
   flex: 1 0 auto;
+  white-space: nowrap;
   min-height: 44px;
   border: 0;
   border-radius: 13px;
