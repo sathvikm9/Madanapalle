@@ -254,7 +254,9 @@ export default function AlertsView() {
   };
 
   const active = status?.watches?.filter((watch) => watch.active) || [];
-  const stopped = status?.watches?.filter((watch) => !watch.active) || [];
+  // Don't list a stopped movie that's being watched again.
+  const activeNames = new Set(active.map((watch) => watch.name.toLowerCase()));
+  const stopped = (status?.watches?.filter((watch) => !watch.active) || []).filter((watch) => !activeNames.has(watch.name.toLowerCase()));
 
   return (
     <section className="alerts" aria-labelledby="alerts-title">
