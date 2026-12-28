@@ -16,7 +16,8 @@ export class Telegram {
     this.token = token;
     this.alertChatIds = alertChatIds.map(String);
     this.allowedChatIds = new Set([...allowedChatIds, ...alertChatIds].map(String));
-    this.fetch = fetchImpl;
+    // Called through a wrapper: Cloudflare Workers reject fetch called as a method of another object.
+    this.fetch = (...args) => fetchImpl(...args);
     this.log = log;
   }
 

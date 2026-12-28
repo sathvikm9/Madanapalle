@@ -193,3 +193,17 @@ test("a /check or new movie from Telegram survives into the next run (separate r
   assert.equal(second.state.pendingFull, true);
   assert.equal(second.state.watches[0].name, "Peddi");
 });
+
+test("Telegram and GitHub calls never call fetch as a method (Cloudflare Workers forbid it)", async () => {
+  const { Telegram } = await import("../src/telegram.js");
+  const { Publisher } = await import("../src/publish.js");
+  const seen = [];
+  function strictFetch(url) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    seen.push(String(url));
+    return Promise.resolve(new Response(JSON.stringify({ ok: true, result: [] }), { status: 200 }));
+  }
+  await new Telegram({ token: "t", fetchImpl: strictFetch }).send(1, "hi");
+  await new Publisher({ token: "g", repo: "o/r", fetchImpl: strictFetch }).request("GET", "/x");
+  assert.equal(seen.length, 2);
+});

@@ -9,7 +9,7 @@ export class Publisher {
     this.repo = repo;
     this.branch = branch;
     this.path = path;
-    this.fetch = fetchImpl;
+    this.fetch = (...args) => fetchImpl(...args); // see telegram.js
     this.log = log;
     this.lastBody = null;
     this.lastAt = 0;

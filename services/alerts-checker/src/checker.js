@@ -222,7 +222,8 @@ export class Checker {
     const chatId = message?.chat?.id;
     if (!chatId || typeof message.text !== "string") return;
     if (!this.telegram.isAllowed(chatId)) {
-      await this.telegram.send(chatId, `This bot is private. Your chat ID is ${chatId}; ask the owner to add it.`).catch(() => {});
+      await this.telegram.send(chatId, `This bot is private. Your chat ID is ${chatId}; ask the owner to add it.`)
+        .catch((error) => this.log.warn(`reply to ${chatId} failed: ${error.message}`));
       return;
     }
     const { command, arg } = parseCommand(message.text);
