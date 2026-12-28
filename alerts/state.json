@@ -1,7 +1,7 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:37:25.620Z",
- "cityCheckedAt": "2026-12-28T22:36:41.833Z",
+ "generatedAt": "2026-12-28T22:40:34.187Z",
+ "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
    "code": "ET00519984",
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:37:17.133Z",
+   "lastOkAt": "2026-12-28T22:40:24.942Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-28T22:37:25.620Z",
+   "lastOkAt": "2026-12-28T22:40:33.629Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -335,7 +335,7 @@
    "name": "VISA: Vintara Saradaga",
    "aliases": [],
    "active": true,
-   "baselined": false,
+   "baselined": true,
    "confirmed": [],
    "pending": [],
    "rejectedCount": 0,
@@ -349,7 +349,7 @@
    "name": "Mysaa",
    "aliases": [],
    "active": true,
-   "baselined": false,
+   "baselined": true,
    "confirmed": [],
    "pending": [],
    "rejectedCount": 0,
@@ -360,6 +360,14 @@
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-28T22:40:33.912Z",
+   "text": "👀 Now watching Mysaa (added on the Alerts page).\n⏳ Mysaa: not open yet in any Madanapalle theatre.\n\nI'll alert you when it opens at more theatres or dates."
+  },
+  {
+   "at": "2026-12-28T22:40:33.629Z",
+   "text": "👀 Now watching VISA: Vintara Saradaga (added on the Alerts page).\n⏳ VISA: Vintara Saradaga: not open yet in any Madanapalle theatre.\n\nI'll alert you when it opens at more theatres or dates."
+  },
   {
    "at": "2026-12-28T22:32:46.894Z",
    "text": "👀 Now watching Reality (added on the Alerts page).\n🎟️ Reality: open now\n📍 ASR: Tue 29 Dec, Wed 30 Dec, Thu 31 Dec\n📍 Sunil: Tue 29 Dec, Wed 30 Dec, Thu 31 Dec\n\nI'll alert you when it opens at more theatres or dates."
