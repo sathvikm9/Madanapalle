@@ -27,4 +27,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Read the city list and all 6 theatres once
-        run: node src/check-once.js
+        shell: bash
+        run: |
+          set +e
+          node src/check-once.js 2>&1 | tee result.txt
+          status=${PIPESTATUS[0]}
+          # Results as run notes, readable without signing in.
+          while IFS= read -r line; do [ -n "$line" ] && echo "::notice title=check-once::${line:0:300}"; done < result.txt
+          exit $status
