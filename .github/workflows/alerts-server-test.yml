@@ -1,0 +1,30 @@
+name: Alerts checker server test
+
+# One-time test: can a datacenter server (GitHub's runner) read BookMyShow and District with a real
+# Chrome? Runs the checker's check-once (about 7 page loads), sends no alerts, saves nothing.
+# Runs when this file changes or when started by hand from the Actions tab. No schedule.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/alerts-server-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check-once:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/alerts-checker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Read the city list and all 6 theatres once
+        run: node src/check-once.js
