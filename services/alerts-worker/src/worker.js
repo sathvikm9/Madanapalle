@@ -109,9 +109,40 @@ export class AlertsChecker extends DurableObject {
     });
   }
 
+  // One-time test: can the Worker read BookMyShow and District with plain requests, no browser?
+  // Two requests, once; the result is kept at /probe. Answers "can we check faster for free?".
+  async probePlainFetch() {
+    if (await this.ctx.storage.get("probe")) return;
+    const targets = {
+      bmsCityList: "https://in.bookmyshow.com/explore/movies-madanapalle",
+      bmsTheatre: `https://in.bookmyshow.com/cinemas/madanapalle/asr-a-c-4k-laser-dolby-surround-71-madanapalle/buytickets/ASRM/${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", "")}`,
+      district: "https://www.district.in/movies/sai-chitra-theatre-a-c-4k-laser-dolby-surround-7-madanapalle-CD4903"
+    };
+    const result = { at: new Date().toISOString() };
+    for (const [name, url] of Object.entries(targets)) {
+      try {
+        const started = Date.now();
+        const response = await fetch(url, { headers: { accept: "text/html", "accept-language": "en-IN,en;q=0.9" }, redirect: "follow" });
+        const html = await response.text();
+        result[name] = {
+          status: response.status,
+          ms: Date.now() - started,
+          kb: Math.round(html.length / 1024),
+          pageData: html.includes("__INITIAL_STATE__") || html.includes("__NEXT_DATA__"),
+          challenge: /just a moment|cf-chl|attention required/i.test(html.slice(0, 50_000)),
+          mitigated: response.headers.get("cf-mitigated")
+        };
+      } catch (error) {
+        result[name] = { error: String(error?.message || error).slice(0, 200) };
+      }
+    }
+    await this.ctx.storage.put("probe", result);
+  }
+
   // One run at a time; a cron that fires while a run is still going is skipped.
   async runOnce() {
     await this.ready;
+    await this.probePlainFetch().catch((error) => console.error("probe failed", error));
     if (this.running) return "busy";
     this.running = (async () => {
       try { await this.checker.tick(); }
@@ -125,6 +156,7 @@ export class AlertsChecker extends DurableObject {
     await this.ready;
     const url = new URL(request.url);
     if (url.pathname === "/tick") return json({ result: await this.runOnce() });
+    if (url.pathname === "/probe") return json((await this.ctx.storage.get("probe")) || { pending: true });
     if (url.pathname === "/telegram") {
       const update = await request.json().catch(() => null);
       if (update?.message) await this.checker.handleMessage(update.message);
@@ -161,6 +193,10 @@ export default {
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request) });
     if (request.method === "GET" && url.pathname === "/") return new Response("Madanapalle booking alerts are running. Status: /status\n");
+    if (request.method === "GET" && url.pathname === "/probe") {
+      const response = await checker(env).fetch("https://checker/probe");
+      return new Response(response.body, { status: response.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(request) } });
+    }
     if (url.pathname === "/status" || url.pathname.startsWith("/api/")) {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "not_allowed" }, 405, request);
       const response = await checker(env).fetch(`https://checker${url.pathname}`, {
