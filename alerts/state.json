@@ -1,7 +1,7 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:31:47.304Z",
- "cityCheckedAt": "2026-12-28T22:04:33.425Z",
+ "generatedAt": "2026-12-28T22:32:47.533Z",
+ "cityCheckedAt": "2026-12-28T22:32:01.518Z",
  "cityMovies": [
   {
    "code": "ET00519984",
@@ -22,16 +22,16 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:04:33.425Z",
-   "failures": 1,
+   "lastOkAt": "2026-12-28T22:32:37.486Z",
+   "failures": 0,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
-   "lastError": "HTTP 0",
+   "lastError": null,
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-28T22:04:46.813Z",
+   "lastOkAt": "2026-12-28T22:32:46.894Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -54,7 +54,287 @@
    "stoppedAt": "2026-12-28T22:04:43.075Z",
    "matchedTitle": "Reality",
    "openings": []
+  },
+  {
+   "id": 2,
+   "name": "Reality",
+   "aliases": [],
+   "active": true,
+   "baselined": true,
+   "confirmed": [
+    {
+     "code": "ET00526620",
+     "site": "bookmyshow",
+     "title": "Reality",
+     "language": "Telugu",
+     "format": "2D"
+    }
+   ],
+   "pending": [],
+   "rejectedCount": 0,
+   "addedAt": "2026-12-28T22:31:58.215Z",
+   "stoppedAt": null,
+   "matchedTitle": "Reality",
+   "openings": [
+    {
+     "venueCode": "ASRM",
+     "date": "2026-12-29",
+     "title": "Reality",
+     "times": [
+      "11:00 AM",
+      "02:15 PM",
+      "06:00 PM",
+      "09:15 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9449"
+        },
+        {
+         "time": "02:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9440"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9450"
+        },
+        {
+         "time": "09:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9441"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:16.713Z",
+     "lastSeenAt": "2026-12-28T22:32:16.713Z"
+    },
+    {
+     "venueCode": "SUTD",
+     "date": "2026-12-29",
+     "title": "Reality",
+     "times": [
+      "10:50 AM",
+      "02:30 PM",
+      "06:10 PM",
+      "09:50 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "10:50 AM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17374"
+        },
+        {
+         "time": "02:30 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17375"
+        },
+        {
+         "time": "06:10 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17376"
+        },
+        {
+         "time": "09:50 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17377"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:30.807Z",
+     "lastSeenAt": "2026-12-28T22:32:30.807Z"
+    },
+    {
+     "venueCode": "ASRM",
+     "date": "2026-12-30",
+     "title": "Reality",
+     "times": [
+      "11:00 AM",
+      "02:15 PM",
+      "06:00 PM",
+      "09:15 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9451"
+        },
+        {
+         "time": "02:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9442"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9452"
+        },
+        {
+         "time": "09:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9443"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:19.035Z",
+     "lastSeenAt": "2026-12-28T22:32:19.035Z"
+    },
+    {
+     "venueCode": "SUTD",
+     "date": "2026-12-30",
+     "title": "Reality",
+     "times": [
+      "10:50 AM",
+      "02:30 PM",
+      "06:10 PM",
+      "09:50 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "10:50 AM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17378"
+        },
+        {
+         "time": "02:30 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17379"
+        },
+        {
+         "time": "06:10 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17380"
+        },
+        {
+         "time": "09:50 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17381"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:33.148Z",
+     "lastSeenAt": "2026-12-28T22:32:33.148Z"
+    },
+    {
+     "venueCode": "ASRM",
+     "date": "2026-12-31",
+     "title": "Reality",
+     "times": [
+      "11:00 AM",
+      "02:15 PM",
+      "06:00 PM",
+      "09:15 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9453"
+        },
+        {
+         "time": "02:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9444"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9454"
+        },
+        {
+         "time": "09:15 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9445"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:21.362Z",
+     "lastSeenAt": "2026-12-28T22:32:21.362Z"
+    },
+    {
+     "venueCode": "SUTD",
+     "date": "2026-12-31",
+     "title": "Reality",
+     "times": [
+      "10:50 AM",
+      "02:30 PM",
+      "06:10 PM",
+      "09:50 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "10:50 AM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17382"
+        },
+        {
+         "time": "02:30 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17383"
+        },
+        {
+         "time": "06:10 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17384"
+        },
+        {
+         "time": "09:50 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17385"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-28T22:32:35.486Z",
+     "lastSeenAt": "2026-12-28T22:32:35.486Z"
+    }
+   ]
   }
  ],
- "alerts": []
+ "alerts": [
+  {
+   "at": "2026-12-28T22:32:46.894Z",
+   "text": "👀 Now watching Reality (added on the Alerts page).\n🎟️ Reality: open now\n📍 ASR: Tue 29 Dec, Wed 30 Dec, Thu 31 Dec\n📍 Sunil: Tue 29 Dec, Wed 30 Dec, Thu 31 Dec\n\nI'll alert you when it opens at more theatres or dates."
+  }
+ ]
 }
