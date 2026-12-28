@@ -1,0 +1,43 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-28T21:45:27.880Z",
+ "cityCheckedAt": "2026-12-28T21:45:17.947Z",
+ "cityMovies": [
+  {
+   "code": "ET00519984",
+   "title": "Dada"
+  },
+  {
+   "code": "ET00455480",
+   "title": "King"
+  },
+  {
+   "code": "ET00526620",
+   "title": "Reality"
+  },
+  {
+   "code": "ET00526713",
+   "title": "Rendu Aakashalu"
+  }
+ ],
+ "health": {
+  "bms": {
+   "lastOkAt": "2026-12-28T21:45:17.947Z",
+   "failures": 0,
+   "broken": false,
+   "blocks": 0,
+   "blockedUntil": null,
+   "lastError": null
+  },
+  "district": {
+   "lastOkAt": "2026-12-28T21:45:27.880Z",
+   "failures": 0,
+   "broken": false,
+   "blocks": 0,
+   "blockedUntil": null,
+   "lastError": null
+  }
+ },
+ "watches": [],
+ "alerts": []
+}
