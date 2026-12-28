@@ -7,7 +7,7 @@ import { parseCommand } from "./telegram.js";
 import { BMS_VENUES, DISTRICT_VENUES, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
 import {
   activeWatches, addWatch, applyCityList, applyVenueScan, finishBaseline, logAlert, normalizeState,
-  pruneOldOpenings, publicState, stopWatch, waitingWatches
+  pruneOldOpenings, publicState, stopWatch, targetDate, waitingWatches
 } from "./watch.js";
 
 const MIN = 60_000;
@@ -141,6 +141,20 @@ export class Checker {
         this.markScanned(venue.code, scan.dateCode);
         events.push(...applyVenueScan(this.state, scan, this.now()));
       };
+      // Every movie has a release date: read just those dates at each theatre (one small request
+      // each). BookMyShow answers a date that isn't open with the nearest open date, so only an
+      // answer for the date asked counts.
+      const only = this.releaseDates();
+      if (only) {
+        const jobs = venues.flatMap((venue) => only.map((dateCode) => ({ venue, dateCode })));
+        const scans = await this.inBatches(jobs, ({ venue, dateCode }) => read(venue, dateCode));
+        jobs.forEach(({ venue, dateCode }, index) => {
+          const scan = scans[index];
+          if (scan.dateCode === dateCode) apply(venue, scan);
+          else events.push(...applyVenueScan(this.state, { venueCode: venue.code, dateCode, date: `${dateCode.slice(0, 4)}-${dateCode.slice(4, 6)}-${dateCode.slice(6, 8)}`, openDates: [], movies: [] }, this.now()));
+        });
+        return;
+      }
       const firsts = await this.inBatches(venues, (venue) => read(venue, today));
       const extras = [];
       const refresh = [];
@@ -161,6 +175,14 @@ export class Checker {
     });
     await this.sendOpenings(events);
     return ok;
+  }
+
+  // The release dates to read (YYYYMMDD), when every movie on the watchlist has one; otherwise null.
+  releaseDates() {
+    const watches = activeWatches(this.state);
+    const dates = watches.map((watch) => targetDate(watch, this.now()));
+    if (!watches.length || dates.some((date) => !date)) return null;
+    return [...new Set(dates)].sort().map((date) => date.replaceAll("-", ""));
   }
 
   // Requests `parallel` at a time, with the polite gap between rounds.

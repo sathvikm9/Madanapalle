@@ -2471,3 +2471,11 @@ html[data-theme="dark"] body { color: var(--ink); background: #0d1312; }
   .alerts-watch__head { flex-wrap: wrap; }
   .alerts-watch__side { flex-direction: row; align-items: center; }
 }
+.alerts-inline .alerts-dateinput { flex: 0 0 150px; }
+.alerts-release { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; }
+.alerts-release .alerts-muted { margin: 0; }
+.alerts-release__actions { display: flex; gap: 12px; }
+.alerts-linkbutton { padding: 0; border: 0; color: var(--ink); background: none; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.alerts-linkbutton:disabled { opacity: .5; }
+.alerts-release .alerts-inline .alerts-linkbutton { height: auto; color: var(--ink); background: none; border: 0; padding: 0 4px; }
+@media (max-width: 560px) { .alerts-add .alerts-inline { flex-wrap: wrap; } .alerts-add .alerts-inline input:first-child { flex-basis: 100%; } }

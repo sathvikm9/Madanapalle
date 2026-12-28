@@ -42,7 +42,38 @@ export function normalizeState(raw) {
 export const activeWatches = (state) => state.watches.filter((watch) => watch.active);
 export const waitingWatches = (state) => activeWatches(state).filter((watch) => !Object.keys(watch.openings).length);
 
-export function addWatch(state, name, { by = "", now = new Date() } = {}) {
+// A release date (YYYY-MM-DD, India time) narrows a watch to that one date: only that date is
+// checked and alerted. Past dates are ignored, so the watch then covers every date again.
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const indiaDay = (now) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+export function checkReleaseDate(value, now = new Date()) {
+  if (value === null || value === undefined || value === "") return { date: null };
+  const text = String(value).trim();
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (!ISO_DAY.test(text) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) return { error: "Use a date like 2027-01-01." };
+  if (text < indiaDay(now)) return { error: "That date has already passed." };
+  return { date: text };
+}
+export const targetDate = (watch, now = new Date()) => (watch.releaseDate && watch.releaseDate >= indiaDay(now) ? watch.releaseDate : null);
+
+// Sets or clears a watch's release date. Openings and name matches on other dates are dropped.
+export function setReleaseDate(state, id, value, now = new Date()) {
+  const watch = watchById(state, id);
+  if (!watch) return { error: "That movie isn't on the watchlist." };
+  const checked = checkReleaseDate(value, now);
+  if (checked.error) return checked;
+  const changed = (watch.releaseDate || null) !== checked.date;
+  watch.releaseDate = checked.date;
+  if (checked.date) {
+    for (const key of Object.keys(watch.openings)) if (watch.openings[key].date !== checked.date) delete watch.openings[key];
+    watch.pending = watch.pending.filter((entry) => entry.date === checked.date);
+  }
+  return { watch, changed };
+}
+
+export function addWatch(state, name, { by = "", now = new Date(), releaseDate = null } = {}) {
+  const checked = checkReleaseDate(releaseDate, now);
+  if (checked.error) return checked;
   const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80);
   const key = titleKey(clean);
   if (!key) return { error: "That doesn't look like a movie name." };
@@ -55,6 +86,7 @@ export function addWatch(state, name, { by = "", now = new Date() } = {}) {
     key,
     addedAt: now.toISOString(),
     addedBy: String(by),
+    releaseDate: checked.date,
     active: true,
     baselined: false,
     matchedCodes: [],
@@ -154,6 +186,9 @@ export function applyVenueScan(state, scan, now = new Date()) {
   const events = [];
   const site = venueByCode(scan.venueCode)?.provider || "bookmyshow";
   for (const watch of activeWatches(state)) {
+    // A watch with a release date only looks at that date.
+    const only = targetDate(watch, now);
+    if (only && only !== scan.date) continue;
     const key = openingKey(scan.venueCode, scan.date);
     const confirmedCodes = new Set(watch.confirmed.map((entry) => entry.code));
     const versions = [];
@@ -245,6 +280,7 @@ export function publicState(state, now = new Date()) {
         id: watch.id,
         name: watch.name,
         aliases: watch.aliases || [],
+        releaseDate: watch.releaseDate || null,
         active: watch.active,
         baselined: watch.baselined,
         confirmed: watch.confirmed || [],

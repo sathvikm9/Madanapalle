@@ -47,7 +47,8 @@ export function openingAlert(watch, events) {
 
 export function watchSummary(watch) {
   const groups = openingsByVenue(watch);
-  if (!groups.length) return `⏳ ${watch.name}: not open yet in any Madanapalle theatre.`;
+  const only = watch.releaseDate ? ` for ${niceDate(watch.releaseDate)}` : "";
+  if (!groups.length) return `⏳ ${watch.name}: not open yet${only} in any Madanapalle theatre.`;
   const lines = [`🎟️ ${watch.matchedTitle || watch.name}: open now`];
   for (const { venue, openings } of groups) {
     lines.push(`📍 ${venue?.name || openings[0].venueCode}: ${openings.map((opening) => niceDate(opening.date)).join(", ")}`);

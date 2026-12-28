@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addExtraName, addMovie, alertsStatusUrl, answerMatch, checkOwnerKey, describeHealth, describeSchedule, loadAlertsStatus,
-  readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, siteName, theatreName
+  readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, setMovieDate, siteName, theatreName
 } from "./alerts.js";
 
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -10,6 +10,7 @@ const BOT = import.meta.env.VITE_ALERTS_BOT || "MPLAlertsbot";
 const REFRESH_MS = 60_000;
 
 const niceDay = (iso) => day.format(new Date(`${iso}T12:00:00+05:30`));
+const indiaToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 function ago(iso, now) {
   if (!iso) return "never";
@@ -72,23 +73,25 @@ function OwnerKeyPanel({ ownerKey, onUnlock, onLock }) {
 
 function AddMovieForm({ onAdd }) {
   const [name, setName] = useState("");
+  const [date, setDate] = useState("");
   const [state, setState] = useState({ busy: false, error: "" });
   async function submit(event) {
     event.preventDefault();
     if (!name.trim()) return;
     setState({ busy: true, error: "" });
-    const error = await onAdd(name.trim());
+    const error = await onAdd(name.trim(), date);
     setState({ busy: false, error: error || "" });
-    if (!error) setName("");
+    if (!error) { setName(""); setDate(""); }
   }
   return (
     <form className="alerts-add" onSubmit={submit}>
       <label htmlFor="alerts-movie">Add a movie</label>
       <div className="alerts-inline">
         <input id="alerts-movie" value={name} onChange={(event) => setName(event.target.value)} placeholder="Movie name, for example Peddi" maxLength={80} autoComplete="off" />
+        <input type="date" className="alerts-dateinput" aria-label="Release date (optional)" value={date} min={indiaToday()} onChange={(event) => setDate(event.target.value)} />
         <button type="submit" disabled={state.busy || !name.trim()}>{state.busy ? "Adding…" : "Add"}</button>
       </div>
-      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away, then keeps watching. You'll get a Telegram alert when bookings open.</p>
+      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away, then keeps watching. You'll get a Telegram alert when bookings open. With a release date, only that date is checked and alerted, which also lets it check more often.</p>
       {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
     </form>
   );
@@ -115,7 +118,45 @@ function PendingMatch({ match, canEdit, onAnswer }) {
   );
 }
 
-function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer }) {
+function ReleaseDate({ watch, canEdit, onSetDate }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(watch.releaseDate || "");
+  const [state, setState] = useState({ busy: false, error: "" });
+  async function save(date) {
+    setState({ busy: true, error: "" });
+    const error = await onSetDate(watch.id, date);
+    setState({ busy: false, error: error || "" });
+    if (!error) setEditing(false);
+  }
+  if (editing) {
+    return (
+      <form className="alerts-release" onSubmit={(event) => { event.preventDefault(); if (value) save(value); }}>
+        <div className="alerts-inline">
+          <input type="date" className="alerts-dateinput" aria-label={`Release date for ${watch.name}`} value={value} min={indiaToday()} onChange={(event) => setValue(event.target.value)} />
+          <button type="submit" disabled={state.busy || !value}>Save date</button>
+          <button type="button" className="alerts-linkbutton" onClick={() => setEditing(false)}>Cancel</button>
+        </div>
+        {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
+      </form>
+    );
+  }
+  return (
+    <div className="alerts-release">
+      <p className="alerts-muted">
+        {watch.releaseDate ? <>Checking only <b>{niceDay(watch.releaseDate)}</b> at all 6 theatres.</> : "Checking every open date."}
+      </p>
+      {canEdit && (
+        <div className="alerts-release__actions">
+          <button type="button" className="alerts-linkbutton" onClick={() => { setValue(watch.releaseDate || ""); setEditing(true); }}>{watch.releaseDate ? "Change date" : "Set release date"}</button>
+          {watch.releaseDate && <button type="button" className="alerts-linkbutton" disabled={state.busy} onClick={() => save("")}>Check every date</button>}
+        </div>
+      )}
+      {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
+    </div>
+  );
+}
+
+function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer, onSetDate }) {
   const [extra, setExtra] = useState("");
   const [error, setError] = useState("");
   const byTheatre = new Map();
@@ -148,6 +189,8 @@ function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer
           {canEdit && <button type="button" className="alerts-remove" onClick={() => onRemove(watch)}>Remove</button>}
         </div>
       </header>
+
+      <ReleaseDate watch={watch} canEdit={canEdit} onSetDate={onSetDate} />
 
       {watch.pending.map((match) => <PendingMatch key={match.code} match={match} canEdit={canEdit} onAnswer={(code, yes) => onAnswer(watch.id, code, yes)} />)}
 
@@ -240,7 +283,8 @@ export default function AlertsView() {
 
   const unlock = (key) => { saveOwnerKey(key); setOwnerKey(key); };
   const lock = () => { saveOwnerKey(""); setOwnerKey(""); };
-  const onAdd = (name) => act(() => addMovie(ownerKey, name), `Added “${name}”. Checking all 6 theatres now.`);
+  const onAdd = (name, date) => act(() => addMovie(ownerKey, name, date), `Added “${name}”${date ? ` for ${niceDay(date)}` : ""}. Checking all 6 theatres now.`);
+  const onSetDate = (id, date) => act(() => setMovieDate(ownerKey, id, date), date ? `Checking only ${niceDay(date)}.` : "Checking every open date.");
   const onRemove = async (watch) => {
     if (!window.confirm(`Stop watching ${watch.name}?`)) return;
     const error = await act(() => removeMovie(ownerKey, watch.id), `Stopped watching ${watch.name}.`);
@@ -280,7 +324,7 @@ export default function AlertsView() {
         <>
           <h2 className="alerts-heading">Your alerts</h2>
           {active.length ? active.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} canEdit={canEdit} onRemove={onRemove} onAddName={onAddName} onRemoveName={onRemoveName} onAnswer={onAnswer} />
+            <WatchCard key={watch.id} watch={watch} canEdit={canEdit} onRemove={onRemove} onAddName={onAddName} onRemoveName={onRemoveName} onAnswer={onAnswer} onSetDate={onSetDate} />
           )) : <p className="alerts-muted">No movies on the watchlist. {ownerKey ? "Add one above." : "Unlock editing to add one."}</p>}
 
           <div className="alerts-healthgrid">

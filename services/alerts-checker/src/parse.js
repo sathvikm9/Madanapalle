@@ -184,7 +184,9 @@ export function parseDistrictVenue(nextData, cinemaId, isoDate) {
 // District's small cinema data (gw/consumer/movies/v1/cinema/sessions), about 7 KB.
 export function parseDistrictSessions(data, cinemaId, isoDate) {
   if (!data || typeof data !== "object" || !data.meta) throw new PageError("District cinema data has an unexpected shape");
-  return parseDistrictVenue({ props: { pageProps: { initialState: { movies: { cinemaSessions: { [`${cinemaId}${isoDate}`]: data } } } } } }, cinemaId, isoDate);
+  // The answer is for the cinema asked for; an empty date may leave out the cinema's details.
+  const payload = { ...data, meta: { ...data.meta, cinema: { ...(data.meta.cinema || {}), id: data.meta.cinema?.id ?? cinemaId } } };
+  return parseDistrictVenue({ props: { pageProps: { initialState: { movies: { cinemaSessions: { [`${cinemaId}${isoDate}`]: payload } } } } } }, cinemaId, isoDate);
 }
 
 // Small data answers are JSON; a verification page or 403/429 means blocked.

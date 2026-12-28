@@ -345,3 +345,56 @@ test("light sweeps: theatres read together, new dates always, only a few known d
   assert.equal(extra.filter((r) => r.endsWith("|20270101")).length, 5, "a newly opened date is read at every theatre");
   assert.equal(extra.length - 5, 1, "plus only one already-known date due for a refresh");
 });
+
+test("release date: reads only that date at each theatre and alerts once it opens there", async () => {
+  const { setReleaseDate, checkReleaseDate } = await import("../src/watch.js");
+  const skmd = fixture("bms-data-SKMD-20261229.json");
+  const days = (codes) => codes.map((code) => ({ DateCode: code, isDisabled: false }));
+  // BookMyShow answers a closed date with its nearest open date (29 Dec here).
+  let openJan1 = new Set();
+  const reads = [];
+  const browser = {
+    async get(site, url) {
+      if (site === "district") {
+        reads.push(`SCM|${url.match(/date=([\d-]+)/)[1]}`);
+        return { status: 200, html: JSON.stringify({ serverTime: "x", meta: {}, data: { sessionDates: ["2026-12-29"] }, pageData: { sessions: [] } }) };
+      }
+      const code = url.match(/venueCode=([A-Z]+)/)[1];
+      const dateCode = url.match(/dateCode=(\d+)/)[1];
+      reads.push(`${code}|${dateCode}`);
+      const shown = dateCode === "20270101" && openJan1.has(code) ? "20270101" : "20261229";
+      const dates = openJan1.has(code) ? ["20261229", "20270101"] : ["20261229"];
+      const body = JSON.stringify({ ...skmd, ShowDatesArray: days(dates), ShowDetails: [{ ...skmd.ShowDetails[0], Date: shown }] });
+      return { status: 200, html: shown === "20270101" ? body.replaceAll('"ShowDateCode":"20261229"', '"ShowDateCode":"20270101"') : body };
+    },
+    async close() {}
+  };
+  const sent = [];
+  const telegram = { enabled: true, isAllowed: () => true, send: async (chat, text) => { sent.push({ chat, text }); return true; }, broadcast: async (text) => { sent.push({ chat: "alerts", text }); return 1; } };
+  let now = new Date("2026-12-29T02:00:00Z"); // 7:30 AM India, before the daily heartbeat
+  const checker = new Checker({
+    browser, telegram, publisher: { publish: async () => false }, store: memoryStore(), clock: () => now, sleep: async () => {},
+    timing: { ...TIMING, useCityList: false, parallel: 6, bmsSweepMatchedMs: 0, bmsSweepWaitingMs: 0, districtActiveMs: 0 },
+    log: { info() {}, warn() {}, error() {} }
+  });
+  await checker.init();
+  assert.equal(checkReleaseDate("2026-12-28", now).error, "That date has already passed.");
+  assert.equal(checkReleaseDate("2027-02-30", now).error, "Use a date like 2027-01-01.");
+  await checker.handleMessage({ chat: { id: 42 }, text: "King" });
+  const watch = checker.state.watches[0];
+  assert.ok(setReleaseDate(checker.state, watch.id, "2027-01-01", now).changed);
+  await checker.tick();
+  assert.deepEqual([...new Set(reads)].sort(), ["ASRM|20270101", "MSDR|20270101", "RTDM|20270101", "SCM|2027-01-01", "SKMD|20270101", "SUTD|20270101"], "just the release date, at all 6 theatres");
+  assert.equal(Object.keys(watch.openings).length, 0, "29 Dec shows (the nearest open date) don't count");
+  assert.match(sent.find((m) => /not open yet/.test(m.text)).text, /not open yet for Fri 1 Jan/);
+
+  openJan1 = new Set(["RTDM"]);
+  now = new Date(now.getTime() + 3 * 60_000);
+  await checker.tick();
+  const alerts = sent.filter((m) => m.chat === "alerts");
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0].text, /📍 Ravi · Fri 1 Jan/);
+  // Clearing the date goes back to every date.
+  setReleaseDate(checker.state, watch.id, "", now);
+  assert.equal(checker.releaseDates(), null);
+});
