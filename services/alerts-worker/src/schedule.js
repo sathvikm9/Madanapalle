@@ -13,7 +13,7 @@ export const LIMITS = Object.freeze({
   stopMs: 570_000,       // nothing at all past this (keeps a margin for Cloudflare's own count)
   minGapMs: 2 * 60_000,  // never more often than this
   maxGapMs: 30 * 60_000, // and at least this often while there's time left
-  guessRunMs: 4_000,     // a run's browser time before any has been measured
+  guessRunMs: 2_000,     // a run's browser time before any has been measured (6 small requests)
   quietStart: 0,         // 12:00 AM India time, in minutes after midnight
   quietEnd: 6 * 60 + 30  // 6:30 AM India time
 });
@@ -84,8 +84,10 @@ export function recordRun(schedule, now = new Date(), usedMs = 0, { outOfTime = 
   if (usedMs > 0) {
     s.usedMs += usedMs;
     s.runs += 1;
-    // Recent runs count most; a slow run (a first check of a new movie reads every date) moves it less.
-    s.avgRunMs = Math.round((s.avgRunMs || usedMs) * 0.8 + Math.min(usedMs, 15_000) * 0.2);
+    // Recent runs count most, so the pace follows the watchlist within a few runs (release dates
+    // only: ~1.5–2 s; a movie without a date: more). One slow run (a new movie's first full check)
+    // is capped so it doesn't swing the pace.
+    s.avgRunMs = Math.round((s.avgRunMs || usedMs) * 0.6 + Math.min(usedMs, 10_000) * 0.4);
   }
   if (outOfTime) s.outOfTime = true;
   s.usedSeconds = Math.round(s.usedMs / 1000);

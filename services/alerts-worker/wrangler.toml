@@ -25,10 +25,8 @@ crons = ["* * * * *"]
 ALERTS_REPO = "sathvikm9/Madanapalle"
 ALERTS_BRANCH = "alerts-data"
 HEARTBEAT_HOUR_IST = "9"
-# How often to check BookMyShow's Madanapalle list while a watched movie hasn't opened (seconds).
-# Cloudflare's free plan allows only 10 browser minutes a day: use 1800 there (Sai Chitra then
-# hourly, theatre re-checks every 3 hours). 60 needs the paid plan (Sai Chitra every 5 minutes).
-CITY_WAITING_SECONDS = "60"
+# How often checks run is worked out in src/schedule.js from measured browser time, so they stay
+# inside Cloudflare's free 10 browser minutes a day and rest from 12:00 to 6:30 AM India time.
 
 [observability]
 enabled = true

@@ -6,7 +6,7 @@ name: Deploy booking alerts (Cloudflare)
 #   ALERTS_TELEGRAM_BOT_TOKEN                     from @BotFather
 #   ALERTS_GITHUB_TOKEN                           fine-grained token, this repo only, Contents: read and write
 #   ALERTS_OWNER_KEY                              a password you choose; unlocks editing on the Alerts page
-# and Actions variables (optional): ALERTS_TELEGRAM_CHAT_IDS, ALERTS_CITY_WAITING_SECONDS.
+# and Actions variable (optional): ALERTS_TELEGRAM_CHAT_IDS. How often it checks is automatic (src/schedule.js).
 on:
   workflow_dispatch:
   push:
@@ -37,7 +37,6 @@ jobs:
       ALERTS_GITHUB_TOKEN: ${{ secrets.ALERTS_GITHUB_TOKEN }}
       OWNER_KEY: ${{ secrets.ALERTS_OWNER_KEY }}
       CHAT_IDS: ${{ vars.ALERTS_TELEGRAM_CHAT_IDS }}
-      CITY_SECONDS: ${{ vars.ALERTS_CITY_WAITING_SECONDS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -58,9 +57,7 @@ jobs:
       - name: Deploy the Worker
         id: deploy
         run: |
-          vars=()
-          [ -n "$CITY_SECONDS" ] && vars+=(--var "CITY_WAITING_SECONDS:$CITY_SECONDS")
-          npx wrangler deploy "${vars[@]}" | tee deploy.log
+          npx wrangler deploy | tee deploy.log
           url=$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           if [ -z "$url" ]; then echo "::error::No workers.dev address in the deploy output. In the Cloudflare dashboard, open Workers & Pages once to choose your workers.dev subdomain, then run this again."; exit 1; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"

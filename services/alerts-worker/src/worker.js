@@ -120,7 +120,6 @@ export class AlertsChecker extends DurableObject {
     this.running = null;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const storage = ctx.storage;
-      const seconds = Number(env.CITY_WAITING_SECONDS || 60);
       this.browser = new CloudflareBrowser(env.BROWSER);
       const warm = this.browser.warm.bind(this.browser);
       this.checker = await new Checker({
@@ -134,8 +133,6 @@ export class AlertsChecker extends DurableObject {
         timing: {
           ...TIMING,
           useCityList: false,
-          cityWaitingMs: Math.max(55, seconds - 5) * 1000,
-          cityIdleMs: Math.max(15 * 60_000, (seconds - 5) * 1000),
           districtActiveMs: 0,
           bmsSweepMatchedMs: 0,
           bmsSweepWaitingMs: 0,
