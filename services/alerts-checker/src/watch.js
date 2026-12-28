@@ -1,7 +1,7 @@
 // The watchlist and what has opened for each watched movie. Pure functions over a plain state
 // object, so the checker, the Telegram bot and the tests all share one set of rules.
 import { titleKey, titleMatches } from "./match.js";
-import { venueByCode } from "./venues.js";
+import { VENUES, venueByCode } from "./venues.js";
 
 export const MAX_WATCHES = 20;
 const MAX_ALERT_LOG = 100;
@@ -32,6 +32,7 @@ export function normalizeState(raw) {
     watch.confirmed ||= [];
     watch.rejected ||= [];
     watch.pending ||= [];
+    watch.keepWatching ??= true; // movies added before this option kept watching
   }
   state.alerts = Array.isArray(state.alerts) ? state.alerts.slice(-MAX_ALERT_LOG) : [];
   state.health ||= {};
@@ -71,7 +72,39 @@ export function setReleaseDate(state, id, value, now = new Date()) {
   return { watch, changed };
 }
 
-export function addWatch(state, name, { by = "", now = new Date(), releaseDate = null } = {}) {
+export function setKeepWatching(state, id, keep) {
+  const watch = watchById(state, id);
+  if (!watch) return { error: "That movie isn't on the watchlist." };
+  watch.keepWatching = Boolean(keep);
+  return { watch };
+}
+
+// Theatres where the watch is open with a version you confirmed is this movie.
+export function confirmedTheatres(watch) {
+  const codes = new Set((watch.confirmed || []).map((entry) => entry.code));
+  return [...new Set(Object.values(watch.openings)
+    .filter((opening) => opening.versions.some((version) => codes.has(version.code)))
+    .map((opening) => opening.venueCode))];
+}
+
+// Stops watches that are done: opened (and confirmed) somewhere when only the first theatre was
+// wanted, or open at all 6 theatres. A match by name alone waits for your yes first.
+export function finishWatches(state, now = new Date()) {
+  const done = [];
+  for (const watch of activeWatches(state)) {
+    if (!watch.baselined) continue;
+    const theatres = confirmedTheatres(watch);
+    const reason = theatres.length >= VENUES.length ? "all" : !watch.keepWatching && theatres.length ? "first" : null;
+    if (!reason) continue;
+    watch.active = false;
+    watch.stoppedAt = now.toISOString();
+    watch.stoppedReason = reason;
+    done.push({ watch, reason, theatres });
+  }
+  return done;
+}
+
+export function addWatch(state, name, { by = "", now = new Date(), releaseDate = null, keepWatching = false } = {}) {
   const checked = checkReleaseDate(releaseDate, now);
   if (checked.error) return checked;
   const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -87,6 +120,8 @@ export function addWatch(state, name, { by = "", now = new Date(), releaseDate =
     addedAt: now.toISOString(),
     addedBy: String(by),
     releaseDate: checked.date,
+    // false: stop after the first theatre opens; true: keep watching for more theatres.
+    keepWatching: Boolean(keepWatching),
     active: true,
     baselined: false,
     matchedCodes: [],
@@ -281,6 +316,7 @@ export function publicState(state, now = new Date()) {
         name: watch.name,
         aliases: watch.aliases || [],
         releaseDate: watch.releaseDate || null,
+        keepWatching: watch.keepWatching !== false,
         active: watch.active,
         baselined: watch.baselined,
         confirmed: watch.confirmed || [],

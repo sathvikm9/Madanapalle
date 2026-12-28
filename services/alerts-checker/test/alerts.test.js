@@ -398,3 +398,25 @@ test("release date: reads only that date at each theatre and alerts once it open
   setReleaseDate(checker.state, watch.id, "", now);
   assert.equal(checker.releaseDates(), null);
 });
+
+test("keep watching: off stops after the first confirmed theatre; on keeps going until all 6 are open", async () => {
+  const { addWatch, finishWatches, normalizeState } = await import("../src/watch.js");
+  const now = new Date("2026-12-29T05:00:00Z");
+  const opening = (venueCode, code = "ET1") => ({ venueCode, date: "2027-01-01", title: "Mysaa", times: ["10:00 AM"], versions: [{ code, shows: [] }] });
+  const state = normalizeState(null);
+  const first = addWatch(state, "Mysaa", { now }).watch;
+  const keep = addWatch(state, "Peddi", { now, keepWatching: true }).watch;
+  for (const watch of [first, keep]) { watch.baselined = true; watch.confirmed = [{ code: "ET1" }]; }
+  // A match by name only (code not confirmed) never stops a watch.
+  first.openings["RTDM|2027-01-01"] = opening("RTDM", "ET9");
+  assert.deepEqual(finishWatches(state, now), []);
+  first.openings["RTDM|2027-01-01"] = opening("RTDM");
+  keep.openings["RTDM|2027-01-01"] = opening("RTDM");
+  const done = finishWatches(state, now);
+  assert.deepEqual(done.map((item) => [item.watch.name, item.reason]), [["Mysaa", "first"]]);
+  assert.equal(keep.active, true, "keep watching stays on after one theatre");
+  for (const code of ["SKMD", "ASRM", "MSDR", "SUTD", "SCM"]) keep.openings[`${code}|2027-01-01`] = opening(code);
+  assert.deepEqual(finishWatches(state, now).map((item) => item.reason), ["all"]);
+  // Movies added before this option keep watching.
+  assert.equal(normalizeState({ watches: [{ id: 1, name: "Old", active: true }] }).watches[0].keepWatching, true);
+});

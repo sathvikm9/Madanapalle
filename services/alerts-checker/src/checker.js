@@ -4,9 +4,9 @@ import { isPaused, recordFailure, recordSuccess } from "./health.js";
 import { HELP, healthLine, listMessage, openingAlert, watchSummary } from "./messages.js";
 import { assertPage, extractInitialState, parseBmsVenueData, parseCityMovies, parseDistrictSessions, parseJsonAnswer } from "./parse.js";
 import { parseCommand } from "./telegram.js";
-import { BMS_VENUES, DISTRICT_VENUES, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
+import { BMS_VENUES, DISTRICT_VENUES, venueByCode, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
 import {
-  activeWatches, addWatch, applyCityList, applyVenueScan, finishBaseline, logAlert, normalizeState,
+  activeWatches, addWatch, applyCityList, applyVenueScan, finishBaseline, finishWatches, logAlert, normalizeState,
   pruneOldOpenings, publicState, stopWatch, targetDate, waitingWatches
 } from "./watch.js";
 
@@ -209,6 +209,17 @@ export class Checker {
       byWatch.get(event.watch.id).events.push(event);
     }
     for (const { watch, events: list } of byWatch.values()) await this.alert(openingAlert(watch, list));
+    await this.closeFinished();
+  }
+
+  // Stops movies that are done and says so (see finishWatches).
+  async closeFinished() {
+    for (const { watch, reason, theatres } of finishWatches(this.state, this.now())) {
+      const where = theatres.map((code) => venueByCode(code)?.name || code).join(", ");
+      await this.alert(reason === "all"
+        ? `✅ ${watch.matchedTitle || watch.name} is open at all 6 Madanapalle theatres, so I've stopped watching it.`
+        : `✅ Stopped watching ${watch.matchedTitle || watch.name}: it's open at ${where}. It was set to stop after the first theatre. To hear about more theatres, add it again with "Keep watching" ticked.`);
+    }
     await this.save();
   }
 
@@ -266,7 +277,7 @@ export class Checker {
       if (/^-?\d+$/.test(String(watch.addedBy || ""))) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
       else await this.alert(`👀 Now watching ${watch.name} (added on the Alerts page).\n${text}`);
     }
-    await this.save();
+    await this.closeFinished();
   }
 
   async dailyChores() {

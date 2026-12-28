@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addExtraName, addMovie, alertsStatusUrl, answerMatch, checkOwnerKey, describeHealth, describeSchedule, loadAlertsStatus,
-  readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, setMovieDate, siteName, theatreName
+  readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, setKeepWatching, setMovieDate, siteName, theatreName
 } from "./alerts.js";
 
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -74,14 +74,15 @@ function OwnerKeyPanel({ ownerKey, onUnlock, onLock }) {
 function AddMovieForm({ onAdd }) {
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
+  const [keep, setKeep] = useState(false);
   const [state, setState] = useState({ busy: false, error: "" });
   async function submit(event) {
     event.preventDefault();
     if (!name.trim()) return;
     setState({ busy: true, error: "" });
-    const error = await onAdd(name.trim(), date);
+    const error = await onAdd(name.trim(), date, keep);
     setState({ busy: false, error: error || "" });
-    if (!error) { setName(""); setDate(""); }
+    if (!error) { setName(""); setDate(""); setKeep(false); }
   }
   return (
     <form className="alerts-add" onSubmit={submit}>
@@ -91,7 +92,11 @@ function AddMovieForm({ onAdd }) {
         <input type="date" className="alerts-dateinput" aria-label="Release date (optional)" value={date} min={indiaToday()} onChange={(event) => setDate(event.target.value)} />
         <button type="submit" disabled={state.busy || !name.trim()}>{state.busy ? "Adding…" : "Add"}</button>
       </div>
-      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away, then keeps watching. You'll get a Telegram alert when bookings open. With a release date, only that date is checked and alerted, which also lets it check more often.</p>
+      <label className="alerts-check">
+        <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
+        Keep watching after the first theatre opens (it may open at more theatres later)
+      </label>
+      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away. You'll get a Telegram alert when bookings open; without the tick it stops after the first theatre. With a release date, only that date is checked and alerted, which also lets it check more often.</p>
       {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
     </form>
   );
@@ -156,7 +161,23 @@ function ReleaseDate({ watch, canEdit, onSetDate }) {
   );
 }
 
-function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer, onSetDate }) {
+function KeepWatching({ watch, canEdit, onSetKeep }) {
+  const [busy, setBusy] = useState(false);
+  async function toggle(event) {
+    setBusy(true);
+    await onSetKeep(watch.id, event.target.checked);
+    setBusy(false);
+  }
+  if (!canEdit) return <p className="alerts-muted">{watch.keepWatching ? "Keeps watching after the first theatre opens." : "Stops after the first theatre opens."}</p>;
+  return (
+    <label className="alerts-check alerts-check--card">
+      <input type="checkbox" checked={watch.keepWatching} disabled={busy} onChange={toggle} />
+      Keep watching after the first theatre opens
+    </label>
+  );
+}
+
+function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer, onSetDate, onSetKeep }) {
   const [extra, setExtra] = useState("");
   const [error, setError] = useState("");
   const byTheatre = new Map();
@@ -191,6 +212,7 @@ function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer
       </header>
 
       <ReleaseDate watch={watch} canEdit={canEdit} onSetDate={onSetDate} />
+      <KeepWatching watch={watch} canEdit={canEdit} onSetKeep={onSetKeep} />
 
       {watch.pending.map((match) => <PendingMatch key={match.code} match={match} canEdit={canEdit} onAnswer={(code, yes) => onAnswer(watch.id, code, yes)} />)}
 
@@ -283,7 +305,8 @@ export default function AlertsView() {
 
   const unlock = (key) => { saveOwnerKey(key); setOwnerKey(key); };
   const lock = () => { saveOwnerKey(""); setOwnerKey(""); };
-  const onAdd = (name, date) => act(() => addMovie(ownerKey, name, date), `Added “${name}”${date ? ` for ${niceDay(date)}` : ""}. Checking all 6 theatres now.`);
+  const onAdd = (name, date, keep) => act(() => addMovie(ownerKey, name, { releaseDate: date, keepWatching: keep }), `Added “${name}”${date ? ` for ${niceDay(date)}` : ""}. Checking all 6 theatres now.`);
+  const onSetKeep = (id, keep) => act(() => setKeepWatching(ownerKey, id, keep), keep ? "Keeps watching after the first theatre opens." : "Stops after the first theatre opens.");
   const onSetDate = (id, date) => act(() => setMovieDate(ownerKey, id, date), date ? `Checking only ${niceDay(date)}.` : "Checking every open date.");
   const onRemove = async (watch) => {
     if (!window.confirm(`Stop watching ${watch.name}?`)) return;
@@ -324,7 +347,7 @@ export default function AlertsView() {
         <>
           <h2 className="alerts-heading">Your alerts</h2>
           {active.length ? active.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} canEdit={canEdit} onRemove={onRemove} onAddName={onAddName} onRemoveName={onRemoveName} onAnswer={onAnswer} onSetDate={onSetDate} />
+            <WatchCard key={watch.id} watch={watch} canEdit={canEdit} onRemove={onRemove} onAddName={onAddName} onRemoveName={onRemoveName} onAnswer={onAnswer} onSetDate={onSetDate} onSetKeep={onSetKeep} />
           )) : <p className="alerts-muted">No movies on the watchlist. {ownerKey ? "Add one above." : "Unlock editing to add one."}</p>}
 
           <div className="alerts-healthgrid">

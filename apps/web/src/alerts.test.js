@@ -38,10 +38,10 @@ test("reads live status from the alerts service, and falls back to the saved Git
 test("owner-key actions send the key and report the service's message on failure", async () => {
   const seen = [];
   const ok = async (url, init) => { seen.push([url, init.method, init.headers.authorization, init.body]); return new Response(JSON.stringify({ state: { watches: [] } }), { status: 201 }); };
-  await addMovie("k1", "Peddi", "", ok);
-  assert.deepEqual(seen[0], ["https://mpl-alerts.mpl-alerts.workers.dev/api/watches", "POST", "Bearer k1", JSON.stringify({ name: "Peddi" })]);
+  await addMovie("k1", "Peddi", { releaseDate: "2027-01-01", keepWatching: true }, ok);
+  assert.deepEqual(seen[0], ["https://mpl-alerts.mpl-alerts.workers.dev/api/watches", "POST", "Bearer k1", JSON.stringify({ name: "Peddi", keepWatching: true, releaseDate: "2027-01-01" })]);
   const wrong = async () => new Response(JSON.stringify({ message: "That owner key isn't right." }), { status: 401 });
-  await assert.rejects(addMovie("bad", "Peddi", "", wrong), (error) => error.status === 401 && /owner key/.test(error.message));
+  await assert.rejects(addMovie("bad", "Peddi", {}, wrong), (error) => error.status === 401 && /owner key/.test(error.message));
 });
 
 test("describes the check plan: rest hours, how often, and the day's free browser time", async () => {
