@@ -2,6 +2,7 @@
 import { bmsSeatLayoutUrl, bmsVenueUrl, districtVenueUrl, venueByCode } from "./venues.js";
 import { openingsByVenue } from "./watch.js";
 
+export const ALERTS_PAGE = "https://sathvikm9.github.io/Madanapalle/Alerts";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -38,6 +39,9 @@ export function openingAlert(watch, events) {
     const link = bookingLink(event.venueCode, event.date, event.versions);
     if (link) lines.push(`👉 ${link}`);
   }
+  if (events.some((event) => event.needsConfirm)) {
+    lines.push("", `❓ Matched by name only. Confirm it's the right movie on the Alerts page: ${ALERTS_PAGE}`);
+  }
   return lines.join("\n");
 }
 
@@ -73,6 +77,7 @@ export const HELP = [
   "🎬 Madanapalle booking alerts",
   "",
   "Send a movie name (for example: Peddi) to get an alert when its bookings open at any of the 6 Madanapalle theatres.",
+  `You can also add, remove and confirm movies on the Alerts page: ${"https://sathvikm9.github.io/Madanapalle/Alerts"}`,
   "",
   "/list – movies you're watching",
   "/stop <number> – stop watching",

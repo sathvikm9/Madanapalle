@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { alertsStatusUrl, describeHealth, loadAlertsStatus, theatreName } from "./alerts.js";
+import {
+  addExtraName, addMovie, alertsStatusUrl, answerMatch, checkOwnerKey, describeHealth, loadAlertsStatus,
+  readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, siteName, theatreName
+} from "./alerts.js";
 
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
 const BOT = import.meta.env.VITE_ALERTS_BOT || "MPLAlertsbot";
-const REFRESH_MS = 2 * 60_000;
+const REFRESH_MS = 60_000;
 
-function niceDay(iso) {
-  return day.format(new Date(`${iso}T12:00:00+05:30`));
-}
+const niceDay = (iso) => day.format(new Date(`${iso}T12:00:00+05:30`));
 
 function ago(iso, now) {
   if (!iso) return "never";
@@ -19,8 +20,8 @@ function ago(iso, now) {
   return hours < 48 ? `${hours} h ago` : when.format(new Date(iso));
 }
 
-function HealthCard({ label, health, now }) {
-  const status = describeHealth(health, now);
+function HealthCard({ label, health, now, live, watching }) {
+  const status = watching ? describeHealth(health, now, live) : { tone: "idle", text: "Not checking: no movies on the watchlist" };
   return (
     <div className={`alerts-health alerts-health--${status.tone}`}>
       <span className="alerts-health__dot" aria-hidden="true" />
@@ -33,24 +34,123 @@ function HealthCard({ label, health, now }) {
   );
 }
 
-function WatchCard({ watch }) {
+function OwnerKeyPanel({ ownerKey, onUnlock, onLock }) {
+  const [value, setValue] = useState("");
+  const [state, setState] = useState({ busy: false, error: "" });
+  if (ownerKey) {
+    return (
+      <div className="alerts-owner alerts-owner--on">
+        <span>Editing unlocked on this device.</span>
+        <button type="button" className="alerts-link" onClick={onLock}>Lock</button>
+      </div>
+    );
+  }
+  async function submit(event) {
+    event.preventDefault();
+    if (!value.trim()) return;
+    setState({ busy: true, error: "" });
+    try {
+      await checkOwnerKey(value.trim());
+      onUnlock(value.trim());
+      setValue("");
+      setState({ busy: false, error: "" });
+    } catch (error) {
+      setState({ busy: false, error: error.message });
+    }
+  }
+  return (
+    <form className="alerts-owner" onSubmit={submit}>
+      <label htmlFor="alerts-owner-key">Owner key</label>
+      <div className="alerts-inline">
+        <input id="alerts-owner-key" type="password" autoComplete="current-password" value={value} onChange={(event) => setValue(event.target.value)} placeholder="Enter to add or remove movies" />
+        <button type="submit" disabled={state.busy || !value.trim()}>{state.busy ? "Checking…" : "Unlock"}</button>
+      </div>
+      {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
+    </form>
+  );
+}
+
+function AddMovieForm({ onAdd }) {
+  const [name, setName] = useState("");
+  const [state, setState] = useState({ busy: false, error: "" });
+  async function submit(event) {
+    event.preventDefault();
+    if (!name.trim()) return;
+    setState({ busy: true, error: "" });
+    const error = await onAdd(name.trim());
+    setState({ busy: false, error: error || "" });
+    if (!error) setName("");
+  }
+  return (
+    <form className="alerts-add" onSubmit={submit}>
+      <label htmlFor="alerts-movie">Add a movie</label>
+      <div className="alerts-inline">
+        <input id="alerts-movie" value={name} onChange={(event) => setName(event.target.value)} placeholder="Movie name, for example Peddi" maxLength={80} autoComplete="off" />
+        <button type="submit" disabled={state.busy || !name.trim()}>{state.busy ? "Adding…" : "Add"}</button>
+      </div>
+      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away, then keeps watching. You'll get a Telegram alert when bookings open.</p>
+      {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
+    </form>
+  );
+}
+
+function PendingMatch({ match, canEdit, onAnswer }) {
+  const [busy, setBusy] = useState(false);
+  const detail = [match.language, match.format].filter(Boolean).join(" ");
+  async function answer(yes) {
+    setBusy(true);
+    await onAnswer(match.code, yes);
+    setBusy(false);
+  }
+  return (
+    <div className="alerts-pending">
+      <p><strong>Is this your movie?</strong> “{match.title}”{detail ? ` · ${detail}` : ""} on {siteName(match.site)}, {theatreName(match.venueCode)} · {niceDay(match.date)}</p>
+      {canEdit ? (
+        <div className="alerts-pending__actions">
+          <button type="button" disabled={busy} onClick={() => answer(true)}>Yes, that's it</button>
+          <button type="button" className="alerts-secondary" disabled={busy} onClick={() => answer(false)}>No, different movie</button>
+        </div>
+      ) : <p className="alerts-muted">Unlock editing to answer.</p>}
+    </div>
+  );
+}
+
+function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer }) {
+  const [extra, setExtra] = useState("");
+  const [error, setError] = useState("");
   const byTheatre = new Map();
   for (const opening of watch.openings) {
     if (!byTheatre.has(opening.venueCode)) byTheatre.set(opening.venueCode, []);
     byTheatre.get(opening.venueCode).push(opening);
   }
   const theatres = [...byTheatre.entries()];
+  const checking = !watch.baselined;
+  async function addName(event) {
+    event.preventDefault();
+    if (!extra.trim()) return;
+    const problem = await onAddName(watch.id, extra.trim());
+    setError(problem || "");
+    if (!problem) setExtra("");
+  }
   return (
     <article className="alerts-watch">
       <header className="alerts-watch__head">
         <div>
           <h3>{watch.matchedTitle || watch.name}</h3>
-          {watch.matchedTitle && watch.matchedTitle !== watch.name && <p className="alerts-muted">Watching “{watch.name}”</p>}
+          <p className="alerts-muted">
+            Watching “{watch.name}”{watch.aliases.length ? `, also “${watch.aliases.join("”, “")}”` : ""}
+          </p>
         </div>
-        <span className={`alerts-pill ${theatres.length ? "alerts-pill--open" : ""}`}>
-          {theatres.length ? `Open at ${theatres.length} theatre${theatres.length === 1 ? "" : "s"}` : "Waiting"}
-        </span>
+        <div className="alerts-watch__side">
+          <span className={`alerts-pill ${theatres.length ? "alerts-pill--open" : ""}`}>
+            {checking ? "Checking…" : theatres.length ? `Open at ${theatres.length} theatre${theatres.length === 1 ? "" : "s"}` : "Waiting"}
+          </span>
+          {canEdit && <button type="button" className="alerts-remove" onClick={() => onRemove(watch)}>Remove</button>}
+        </div>
       </header>
+
+      {watch.pending.map((match) => <PendingMatch key={match.code} match={match} canEdit={canEdit} onAnswer={(code, yes) => onAnswer(watch.id, code, yes)} />)}
+
       {theatres.length ? (
         <div className="alerts-openings" role="table" aria-label={`${watch.name} open shows`}>
           {theatres.map(([code, openings]) => (
@@ -58,16 +158,31 @@ function WatchCard({ watch }) {
               <span className="alerts-openings__theatre" role="cell">{theatreName(code)}</span>
               <span role="cell" className="alerts-openings__dates">
                 {openings.map((opening) => (
-                  <span key={opening.date} className="alerts-date">
-                    <b>{niceDay(opening.date)}</b> {opening.times.join(", ")}
-                  </span>
+                  <span key={opening.date} className="alerts-date"><b>{niceDay(opening.date)}</b> {opening.times.join(", ")}</span>
                 ))}
               </span>
             </div>
           ))}
         </div>
       ) : (
-        <p className="alerts-muted">Not open at any Madanapalle theatre yet. You'll get a Telegram alert the moment it is.</p>
+        <p className="alerts-muted">{checking ? "First check of all 6 theatres is running." : "Not open at any Madanapalle theatre yet. You'll get a Telegram alert the moment it is."}</p>
+      )}
+
+      {Boolean(watch.confirmed.length) && (
+        <p className="alerts-muted alerts-codes">Following: {watch.confirmed.map((entry) => `${siteName(entry.site)} ${entry.code}${entry.language || entry.format ? ` (${[entry.language, entry.format].filter(Boolean).join(" ")})` : ""}`).join(" · ")}</p>
+      )}
+
+      {canEdit && (
+        <div className="alerts-extra">
+          {watch.aliases.map((alias) => (
+            <span key={alias} className="alerts-chip">{alias}<button type="button" aria-label={`Remove the name ${alias}`} onClick={() => onRemoveName(watch.id, alias)}>×</button></span>
+          ))}
+          <form className="alerts-inline" onSubmit={addName}>
+            <input value={extra} onChange={(event) => setExtra(event.target.value)} placeholder="Another name it may be listed as" maxLength={80} aria-label={`Another name for ${watch.name}`} />
+            <button type="submit" className="alerts-secondary" disabled={!extra.trim()}>Add name</button>
+          </form>
+          {error && <p className="alerts-error" role="alert">{error}</p>}
+        </div>
       )}
     </article>
   );
@@ -77,6 +192,8 @@ export default function AlertsView() {
   const [status, setStatus] = useState(null);
   const [state, setState] = useState("loading");
   const [now, setNow] = useState(Date.now());
+  const [ownerKey, setOwnerKey] = useState(readOwnerKey);
+  const [notice, setNotice] = useState("");
 
   const refresh = useCallback(async () => {
     try {
@@ -97,6 +214,45 @@ export default function AlertsView() {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [refresh]);
 
+  // A movie being checked for the first time: look again soon instead of waiting a minute.
+  const firstCheckRunning = status?.watches?.some((watch) => watch.active && !watch.baselined);
+  useEffect(() => {
+    if (!firstCheckRunning) return undefined;
+    const timer = setTimeout(refresh, 8_000);
+    return () => clearTimeout(timer);
+  }, [firstCheckRunning, status, refresh]);
+
+  const canEdit = Boolean(ownerKey) && status?.live !== false;
+
+  // Runs an action; returns an error message for the form, or "" when it worked.
+  async function act(work, success) {
+    try {
+      const result = await work();
+      if (result?.state) setStatus({ ...result.state, live: true });
+      if (success) setNotice(success);
+      setNow(Date.now());
+      return "";
+    } catch (error) {
+      if (error.status === 401) { saveOwnerKey(""); setOwnerKey(""); }
+      return error.message;
+    }
+  }
+
+  const unlock = (key) => { saveOwnerKey(key); setOwnerKey(key); };
+  const lock = () => { saveOwnerKey(""); setOwnerKey(""); };
+  const onAdd = (name) => act(() => addMovie(ownerKey, name), `Added “${name}”. Checking all 6 theatres now.`);
+  const onRemove = async (watch) => {
+    if (!window.confirm(`Stop watching ${watch.name}?`)) return;
+    const error = await act(() => removeMovie(ownerKey, watch.id), `Stopped watching ${watch.name}.`);
+    if (error) setNotice(error);
+  };
+  const onAddName = (id, name) => act(() => addExtraName(ownerKey, id, name), `Added the name “${name}”.`);
+  const onRemoveName = async (id, name) => { const error = await act(() => removeExtraName(ownerKey, id, name)); if (error) setNotice(error); };
+  const onAnswer = async (id, code, yes) => {
+    const error = await act(() => answerMatch(ownerKey, id, code, yes), yes ? "Got it. Alerts now follow that exact movie." : "Got it. That movie is ignored from now on.");
+    if (error) setNotice(error);
+  };
+
   const active = status?.watches?.filter((watch) => watch.active) || [];
   const stopped = status?.watches?.filter((watch) => !watch.active) || [];
 
@@ -105,36 +261,36 @@ export default function AlertsView() {
       <div className="alerts__intro">
         <div>
           <h1 id="alerts-title">Booking alerts</h1>
-          <p>Get a Telegram alert when a movie's bookings open at any of the 6 Madanapalle theatres.</p>
+          <p>Add a movie and get a Telegram alert when its bookings open at any of the 6 Madanapalle theatres. Alerts go to <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">@{BOT}</a>.</p>
         </div>
-        <div className="alerts-how">
-          <strong>Add a movie</strong>
-          <p>Send its name to the {BOT ? <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">@{BOT}</a> : "alerts"} Telegram bot, for example <code>Peddi</code>. <code>/list</code> shows your movies, <code>/stop 2</code> stops one.</p>
-        </div>
+        <OwnerKeyPanel ownerKey={ownerKey} onUnlock={unlock} onLock={lock} />
       </div>
 
-      {state === "loading" && <div className="notice">Loading alerts status…</div>}
-      {state === "error" && <div className="notice notice--error"><strong>Couldn't load the alerts status.</strong> <button onClick={refresh}>Try again</button></div>}
-      {state === "empty" && (
-        <div className="notice">The alerts checker hasn't published anything yet. Once it's running on the server, its watchlist and status appear here.</div>
-      )}
+      {notice && <div className="notice alerts-notice" role="status">{notice} <button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
+      {state === "loading" && <div className="notice">Loading alerts…</div>}
+      {state === "error" && <div className="notice notice--error"><strong>Couldn't load the alerts.</strong> <button onClick={refresh}>Try again</button></div>}
+      {state === "empty" && <div className="notice">The alerts service hasn't started yet.</div>}
+      {status && status.live === false && <div className="notice">Showing the last saved copy: the alerts service didn't answer. Adding and removing movies needs it.</div>}
+
+      {ownerKey && status?.live !== false && <AddMovieForm onAdd={onAdd} />}
 
       {status && (
         <>
+          <h2 className="alerts-heading">Your alerts</h2>
+          {active.length ? active.map((watch) => (
+            <WatchCard key={watch.id} watch={watch} canEdit={canEdit} onRemove={onRemove} onAddName={onAddName} onRemoveName={onRemoveName} onAnswer={onAnswer} />
+          )) : <p className="alerts-muted">No movies on the watchlist. {ownerKey ? "Add one above." : "Unlock editing to add one."}</p>}
+
           <div className="alerts-healthgrid">
-            <HealthCard label="BookMyShow (5 theatres)" health={status.health?.bms} now={now} />
-            <HealthCard label="District (Sai Chitra)" health={status.health?.district} now={now} />
+            <HealthCard label="BookMyShow (5 theatres)" health={status.health?.bms} now={now} live={status.live} watching={active.length > 0} />
+            <HealthCard label="District (Sai Chitra)" health={status.health?.district} now={now} live={status.live} watching={active.length > 0} />
           </div>
 
-          <h2 className="alerts-heading">Watching</h2>
-          {active.length ? active.map((watch) => <WatchCard watch={watch} key={watch.id} />)
-            : <p className="alerts-muted">No movies on the watchlist. Send a movie name to the Telegram bot to start.</p>}
-
-          {Boolean(status.cityMovies?.length) && (
+          {Boolean(status.cityMovies?.length) && active.length > 0 && (
             <>
               <h2 className="alerts-heading">Bookable in Madanapalle now</h2>
               <p className="alerts-chips">{status.cityMovies.map((movie) => <span key={movie.code}>{movie.title}</span>)}</p>
-              <p className="alerts-muted">From BookMyShow's city list, checked {ago(status.cityCheckedAt, now)}. Sai Chitra (District) isn't included here.</p>
+              <p className="alerts-muted">BookMyShow's city list, checked {ago(status.cityCheckedAt, now)}. Sai Chitra (District) isn't in this list.</p>
             </>
           )}
 
@@ -148,7 +304,7 @@ export default function AlertsView() {
           ) : <p className="alerts-muted">No alerts yet.</p>}
 
           {Boolean(stopped.length) && <p className="alerts-muted">Stopped this week: {stopped.map((watch) => watch.name).join(", ")}.</p>}
-          <p className="alerts-muted alerts-source">Updated {ago(status.generatedAt, now)} · <a href={alertsStatusUrl()} target="_blank" rel="noreferrer">raw data</a></p>
+          <p className="alerts-muted alerts-source">{status.live ? "Live" : "Saved copy"} · updated {ago(status.generatedAt, now)} · <a href={alertsStatusUrl()} target="_blank" rel="noreferrer">saved data</a></p>
         </>
       )}
     </section>

@@ -169,11 +169,16 @@ export class Checker {
     this.forceFull = false;
     this.state.pendingFull = false;
 
+    // Nothing on the watchlist: nothing to check. Checks start when a movie is added.
+    if (!active.length) {
+      await this.publish();
+      return;
+    }
     if (now >= this.due.city || force) {
       await this.checkCity();
       this.due.city = now + this.jitter(waiting ? this.timing.cityWaitingMs : this.timing.cityIdleMs);
     }
-    if (active.length && (force || now >= this.due.bms)) {
+    if (force || now >= this.due.bms) {
       const ok = await this.sweepVenues("bms", BMS_VENUES, force);
       const openSomewhere = activeWatches(this.state).some((watch) => Object.keys(watch.openings).length);
       this.due.bms = this.now().getTime() + this.jitter(openSomewhere ? this.timing.bmsSweepMatchedMs : this.timing.bmsSweepWaitingMs);
@@ -181,7 +186,7 @@ export class Checker {
     }
     if (force || now >= this.due.district) {
       const ok = await this.sweepVenues("district", DISTRICT_VENUES, force);
-      this.due.district = this.now().getTime() + this.jitter(active.length ? this.timing.districtActiveMs : this.timing.districtIdleMs);
+      this.due.district = this.now().getTime() + this.jitter(this.timing.districtActiveMs);
       if (!ok && force) this.forceFull = true;
     }
     if (this.forceFull) this.state.pendingFull = true;
@@ -195,7 +200,9 @@ export class Checker {
   async replyBaselines() {
     for (const watch of finishBaseline(this.state)) {
       const text = `${watchSummary(watch)}\n\nI'll alert you when it opens at more theatres or dates.`;
-      if (watch.addedBy) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
+      // Added from Telegram: reply in that chat. Added on the Alerts page: tell the alert chats.
+      if (/^-?\d+$/.test(String(watch.addedBy || ""))) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
+      else await this.alert(`👀 Now watching ${watch.name} (added on the Alerts page).\n${text}`);
     }
     await this.save();
   }
@@ -207,6 +214,7 @@ export class Checker {
     this.state.heartbeatDate = today;
     pruneOldOpenings(this.state, today);
     const watches = activeWatches(this.state);
+    if (!watches.length) return; // the daily message only while something is being watched
     const lines = ["👀 Still watching Madanapalle bookings", "", listMessage(watches).split("\n\n")[0], "", healthLine("bms", this.state.health.bms, now), healthLine("district", this.state.health.district, now)];
     await this.alert(lines.join("\n"));
   }
@@ -217,6 +225,13 @@ export class Checker {
   }
 
   // ---- Telegram commands ------------------------------------------------------------------
+
+  // Asks for a check of all 6 theatres on the next run (the Alerts page and Telegram use this).
+  async requestFullCheck() {
+    this.forceFull = true;
+    this.state.pendingFull = true;
+    await this.save();
+  }
 
   async handleMessage(message) {
     const chatId = message?.chat?.id;

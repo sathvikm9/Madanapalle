@@ -7,12 +7,24 @@ import { DurableObject } from "cloudflare:workers";
 import { Checker, TIMING } from "../../alerts-checker/src/checker.js";
 import { Publisher } from "../../alerts-checker/src/publish.js";
 import { Telegram } from "../../alerts-checker/src/telegram.js";
-import { publicState } from "../../alerts-checker/src/watch.js";
+import { bearer, handleApi } from "../../alerts-checker/src/api.js";
 
 const list = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
-const json = (body, status = 200) => new Response(JSON.stringify(body), {
+// The Alerts page (GitHub Pages) may call the API from the browser; other sites may only read /status.
+const PAGE_ORIGINS = ["https://sathvikm9.github.io", "http://localhost:5173"];
+function corsHeaders(request) {
+  const origin = request?.headers.get("origin") || "";
+  return {
+    "access-control-allow-origin": PAGE_ORIGINS.includes(origin) ? origin : "*",
+    "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+    "access-control-max-age": "600",
+    vary: "origin"
+  };
+}
+const json = (body, status = 200, request = null) => new Response(JSON.stringify(body), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-store" }
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(request) }
 });
 
 // Opens Cloudflare's browser only when a check needs a page, and closes it after each run,
@@ -52,6 +64,9 @@ export class AlertsChecker extends DurableObject {
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const storage = ctx.storage;
       const seconds = Number(env.CITY_WAITING_SECONDS || 60);
+      // Cloudflare's free plan allows 10 browser minutes a day: a slow city check also slows the rest.
+      const free = seconds >= 600;
+      const minutes = (value) => value * 60_000;
       this.browser = new CloudflareBrowser(env.BROWSER);
       this.checker = await new Checker({
         browser: this.browser,
@@ -60,7 +75,15 @@ export class AlertsChecker extends DurableObject {
         store: { load: () => storage.get("state"), save: (state) => storage.put("state", state) },
         heartbeatHour: Number(env.HEARTBEAT_HOUR_IST || 9),
         // The cron fires once a minute, so no random spread on the city check.
-        timing: { ...TIMING, cityWaitingMs: Math.max(55, seconds - 5) * 1000, jitterMs: 0 }
+        timing: {
+          ...TIMING,
+          cityWaitingMs: Math.max(55, seconds - 5) * 1000,
+          cityIdleMs: Math.max(minutes(15), (seconds - 5) * 1000),
+          districtActiveMs: free ? minutes(60) : minutes(5),
+          bmsSweepMatchedMs: free ? minutes(180) : minutes(10),
+          bmsSweepWaitingMs: free ? minutes(180) : minutes(30),
+          jitterMs: 0
+        }
       }).init();
     });
   }
@@ -88,8 +111,16 @@ export class AlertsChecker extends DurableObject {
       if (this.checker.state.pendingFull) this.ctx.waitUntil(this.runOnce().catch((error) => console.error(error)));
       return json({ ok: true });
     }
-    if (url.pathname === "/status") return json(publicState(this.checker.state));
-    return json({ error: "not_found" }, 404);
+    const result = await handleApi(this.checker, {
+      method: request.method,
+      path: url.pathname,
+      body: request.method === "POST" ? await request.text() : "",
+      key: bearer(request.headers.get("authorization")),
+      ownerKey: this.env.ALERTS_OWNER_KEY
+    });
+    // A new movie or extra name starts the full check now instead of at the next cron.
+    if (this.checker.state.pendingFull) this.ctx.waitUntil(this.runOnce().catch((error) => console.error(error)));
+    return json(result.body, result.status);
   }
 }
 
@@ -107,9 +138,18 @@ export default {
       }
       return checker(env).fetch("https://checker/telegram", { method: "POST", body: await request.text() });
     }
-    if (request.method === "GET" && url.pathname === "/status") return checker(env).fetch("https://checker/status");
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request) });
     if (request.method === "GET" && url.pathname === "/") return new Response("Madanapalle booking alerts are running. Status: /status\n");
-    return json({ error: "not_found" }, 404);
+    if (url.pathname === "/status" || url.pathname.startsWith("/api/")) {
+      if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "not_allowed" }, 405, request);
+      const response = await checker(env).fetch(`https://checker${url.pathname}`, {
+        method: request.method,
+        headers: { authorization: request.headers.get("authorization") || "" },
+        body: request.method === "POST" ? await request.text() : undefined
+      });
+      return new Response(response.body, { status: response.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(request) } });
+    }
+    return json({ error: "not_found" }, 404, request);
   },
 
   async scheduled(_controller, env, ctx) {

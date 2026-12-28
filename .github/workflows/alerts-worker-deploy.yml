@@ -5,6 +5,7 @@ name: Deploy booking alerts (Cloudflare)
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   new Cloudflare account ("Edit Cloudflare Workers" token)
 #   ALERTS_TELEGRAM_BOT_TOKEN                     from @BotFather
 #   ALERTS_GITHUB_TOKEN                           fine-grained token, this repo only, Contents: read and write
+#   ALERTS_OWNER_KEY                              a password you choose; unlocks editing on the Alerts page
 # and Actions variables (optional): ALERTS_TELEGRAM_CHAT_IDS, ALERTS_CITY_WAITING_SECONDS.
 on:
   workflow_dispatch:
@@ -34,6 +35,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       BOT_TOKEN: ${{ secrets.ALERTS_TELEGRAM_BOT_TOKEN }}
       ALERTS_GITHUB_TOKEN: ${{ secrets.ALERTS_GITHUB_TOKEN }}
+      OWNER_KEY: ${{ secrets.ALERTS_OWNER_KEY }}
       CHAT_IDS: ${{ vars.ALERTS_TELEGRAM_CHAT_IDS }}
       CITY_SECONDS: ${{ vars.ALERTS_CITY_WAITING_SECONDS }}
     steps:
@@ -72,7 +74,8 @@ jobs:
               TELEGRAM_BOT_TOKEN: process.env.BOT_TOKEN,
               GITHUB_TOKEN: process.env.ALERTS_GITHUB_TOKEN,
               TELEGRAM_WEBHOOK_SECRET: process.argv[1],
-              TELEGRAM_ALERT_CHAT_IDS: process.env.CHAT_IDS || ""
+              TELEGRAM_ALERT_CHAT_IDS: process.env.CHAT_IDS || "",
+              ALERTS_OWNER_KEY: process.env.OWNER_KEY || ""
             };
             require("fs").writeFileSync("secrets.json", JSON.stringify(s));
           ' "$webhook_secret"

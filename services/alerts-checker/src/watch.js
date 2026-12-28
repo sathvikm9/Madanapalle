@@ -28,6 +28,10 @@ export function normalizeState(raw) {
     watch.openings ||= {};
     watch.matchedCodes ||= [];
     watch.baselined ??= true;
+    watch.aliases ||= [];
+    watch.confirmed ||= [];
+    watch.rejected ||= [];
+    watch.pending ||= [];
   }
   state.alerts = Array.isArray(state.alerts) ? state.alerts.slice(-MAX_ALERT_LOG) : [];
   state.health ||= {};
@@ -55,10 +59,61 @@ export function addWatch(state, name, { by = "", now = new Date() } = {}) {
     baselined: false,
     matchedCodes: [],
     matchedTitle: null,
+    aliases: [],
+    confirmed: [],   // codes you said are this movie (per site): matched exactly from then on
+    rejected: [],    // codes you said are a different movie: never alerted again
+    pending: [],     // codes matched by name only, waiting for your yes/no
     openings: {}
   };
   state.watches.push(watch);
   return { watch };
+}
+
+export const watchById = (state, id) => activeWatches(state).find((watch) => watch.id === Number(id)) || null;
+
+// Every name this watch answers to: the one you typed plus any extra names you added.
+export const watchNames = (watch) => [watch.name, ...(watch.aliases || [])];
+const nameMatches = (watch, title) => watchNames(watch).some((name) => titleMatches(name, title));
+
+export function addAlias(state, id, name) {
+  const watch = watchById(state, id);
+  if (!watch) return { error: "That movie isn't on the watchlist." };
+  const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!titleKey(clean)) return { error: "That doesn't look like a movie name." };
+  if (watchNames(watch).some((existing) => titleKey(existing) === titleKey(clean))) return { watch };
+  if (watch.aliases.length >= 5) return { error: "A movie can have up to 5 extra names." };
+  watch.aliases.push(clean);
+  return { watch, added: true };
+}
+
+export function removeAlias(state, id, name) {
+  const watch = watchById(state, id);
+  if (!watch) return { error: "That movie isn't on the watchlist." };
+  watch.aliases = watch.aliases.filter((alias) => titleKey(alias) !== titleKey(name));
+  return { watch };
+}
+
+// Your answer to "Is this your movie?" for one site's code.
+export function confirmMatch(state, id, code, isThisMovie) {
+  const watch = watchById(state, id);
+  if (!watch) return { error: "That movie isn't on the watchlist." };
+  const entry = watch.pending.find((candidate) => candidate.code === code);
+  if (!entry) return { error: "That match was already answered." };
+  watch.pending = watch.pending.filter((candidate) => candidate.code !== code);
+  if (isThisMovie) {
+    watch.confirmed.push({ code, site: entry.site, title: entry.title, language: entry.language, format: entry.format });
+    watch.matchedTitle = entry.title;
+  } else {
+    watch.rejected.push(code);
+    // Forget whatever was recorded only because of the wrong movie.
+    for (const [key, opening] of Object.entries(watch.openings)) {
+      opening.versions = opening.versions.filter((version) => version.code !== code);
+      if (!opening.versions.length) delete watch.openings[key];
+      else opening.times = [...new Set(opening.versions.flatMap((version) => version.shows.map((show) => show.time)))];
+    }
+    if (!Object.keys(watch.openings).length && !watch.confirmed.length) watch.matchedTitle = null;
+  }
+  return { watch, entry };
 }
 
 export function stopWatch(state, ref, now = new Date()) {
@@ -80,7 +135,7 @@ export function applyCityList(state, movies, now = new Date()) {
   state.cityCheckedAt = now.toISOString();
   const triggered = [];
   for (const watch of activeWatches(state)) {
-    const hits = movies.filter((movie) => titleMatches(watch.name, movie.title));
+    const hits = movies.filter((movie) => nameMatches(watch, movie.title));
     const codes = hits.map((movie) => movie.code).filter((code) => !watch.matchedCodes.includes(code));
     if (hits.length && !watch.matchedTitle) watch.matchedTitle = hits[0].title;
     if (codes.length) {
@@ -97,34 +152,48 @@ const openingKey = (venueCode, date) => `${venueCode}|${date}`;
 // and returns the new openings to alert about. Shows already known stay quiet.
 export function applyVenueScan(state, scan, now = new Date()) {
   const events = [];
+  const site = venueByCode(scan.venueCode)?.provider || "bookmyshow";
   for (const watch of activeWatches(state)) {
-    const movies = scan.movies.filter((movie) => titleMatches(watch.name, movie.title));
-    if (!movies.length) continue;
     const key = openingKey(scan.venueCode, scan.date);
-    const versions = movies.flatMap((movie) => movie.versions.map((version) => ({
-      code: version.code,
-      language: version.language,
-      format: version.format,
-      title: movie.title,
-      shows: version.shows
-    })));
-    const times = [...new Set(versions.flatMap((version) => version.shows.map((show) => show.time)))];
+    const confirmedCodes = new Set(watch.confirmed.map((entry) => entry.code));
+    const versions = [];
+    for (const movie of scan.movies) {
+      for (const version of movie.versions) {
+        if (!version.code || watch.rejected.includes(version.code)) continue;
+        let status = null;
+        if (confirmedCodes.has(version.code)) status = "confirmed";
+        else if (nameMatches(watch, movie.title)) status = "pending";
+        if (!status) continue;
+        if (status === "pending" && !watch.pending.some((entry) => entry.code === version.code)) {
+          watch.pending.push({ code: version.code, site, title: movie.title, language: version.language, format: version.format, venueCode: scan.venueCode, date: scan.date, seenAt: now.toISOString() });
+        }
+        versions.push({ code: version.code, language: version.language, format: version.format, title: movie.title, shows: version.shows, status });
+      }
+    }
     const previous = watch.openings[key];
+    if (!versions.length) {
+      // Gone from this theatre on this date (removed, or answered "not my movie").
+      if (previous) delete watch.openings[key];
+      continue;
+    }
+    const title = versions[0].title;
+    const times = [...new Set(versions.flatMap((version) => version.shows.map((show) => show.time)))];
     const knownTimes = new Set(previous?.times || []);
     const addedTimes = times.filter((time) => !knownTimes.has(time));
-    watch.matchedTitle ||= movies[0].title;
+    watch.matchedTitle ||= title;
     watch.openings[key] = {
       venueCode: scan.venueCode,
       date: scan.date,
-      title: movies[0].title,
+      title,
       times,
       versions: versions.map(({ code, language, format, shows }) => ({ code, language, format, shows })),
       firstSeenAt: previous?.firstSeenAt || now.toISOString(),
       lastSeenAt: now.toISOString()
     };
     if (!watch.baselined) continue;
-    if (!previous) events.push({ kind: "opened", watch, venueCode: scan.venueCode, date: scan.date, title: movies[0].title, times, versions });
-    else if (addedTimes.length) events.push({ kind: "more_shows", watch, venueCode: scan.venueCode, date: scan.date, title: movies[0].title, times: addedTimes, versions });
+    const needsConfirm = versions.some((version) => version.status === "pending");
+    if (!previous) events.push({ kind: "opened", watch, venueCode: scan.venueCode, date: scan.date, title, times, versions, needsConfirm });
+    else if (addedTimes.length) events.push({ kind: "more_shows", watch, venueCode: scan.venueCode, date: scan.date, title, times: addedTimes, versions, needsConfirm });
   }
   return events;
 }
@@ -174,7 +243,12 @@ export function publicState(state, now = new Date()) {
       .map((watch) => ({
         id: watch.id,
         name: watch.name,
+        aliases: watch.aliases || [],
         active: watch.active,
+        baselined: watch.baselined,
+        confirmed: watch.confirmed || [],
+        pending: watch.pending || [],
+        rejectedCount: (watch.rejected || []).length,
         addedAt: watch.addedAt,
         stoppedAt: watch.stoppedAt || null,
         matchedTitle: watch.matchedTitle,

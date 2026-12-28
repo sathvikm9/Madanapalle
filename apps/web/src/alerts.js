@@ -1,18 +1,25 @@
-// Data for the Alerts tab. The alerts checker (services/alerts-checker) saves its public status to
-// the repo's alerts-data branch; this reads it. Nothing here talks to the collection tracker's API.
+// Data and actions for the Alerts page. It talks to the booking alerts Worker (its own Cloudflare
+// account, services/alerts-worker) and never to the collection tracker's API. If the Worker can't be
+// reached, it falls back to the copy the Worker saves on the repo's alerts-data branch.
 
 const REPO = import.meta.env?.VITE_ALERTS_REPO || "sathvikm9/Madanapalle";
+export const ALERTS_API = (import.meta.env?.VITE_ALERTS_API || "https://mpl-alerts.mpl-alerts.workers.dev").replace(/\/$/, "");
 const BRANCH = "alerts-data";
 const FILE = "alerts/state.json";
+const KEY_STORAGE = "mpl-alerts-owner-key";
 
 const THEATRES = { SKMD: "Sri Krishna", RTDM: "Ravi", ASRM: "ASR", MSDR: "Mini Siddartha", SUTD: "Sunil", SCM: "Sai Chitra" };
 export const theatreName = (code) => THEATRES[code] || code;
+export const siteName = (site) => (site === "district" ? "District" : "BookMyShow");
 
 export const alertsStatusUrl = (ref = BRANCH) => `https://raw.githubusercontent.com/${REPO}/${ref}/${FILE}`;
 
-// raw.githubusercontent.com caches a branch name for a few minutes, so read the file at the
-// branch's latest commit instead; fall back to the branch name if the GitHub API is unavailable.
-export async function loadAlertsStatus(fetchImpl = fetch) {
+function validStatus(status) {
+  if (!status || !Array.isArray(status.watches)) throw new Error("alerts status is not valid");
+  return status;
+}
+
+async function loadFromBranch(fetchImpl) {
   let ref = BRANCH;
   try {
     const head = await fetchImpl(`https://api.github.com/repos/${REPO}/commits/${BRANCH}`, { headers: { accept: "application/vnd.github.sha" }, cache: "no-store" });
@@ -25,19 +32,63 @@ export async function loadAlertsStatus(fetchImpl = fetch) {
   const response = await fetchImpl(alertsStatusUrl(ref), { cache: "no-store" });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`alerts status: HTTP ${response.status}`);
-  const status = await response.json();
-  if (!status || !Array.isArray(status.watches)) throw new Error("alerts status is not valid");
-  return status;
+  return validStatus(await response.json());
 }
 
-export function describeHealth(health, now = Date.now()) {
+// Live status from the Worker; the saved copy on GitHub if the Worker is unreachable.
+export async function loadAlertsStatus(fetchImpl = fetch) {
+  try {
+    const response = await fetchImpl(`${ALERTS_API}/status`, { cache: "no-store" });
+    if (response.ok) return { ...validStatus(await response.json()), live: true };
+  } catch {}
+  const saved = await loadFromBranch(fetchImpl);
+  return saved ? { ...saved, live: false } : null;
+}
+
+export function readOwnerKey() {
+  try { return localStorage.getItem(KEY_STORAGE) || ""; } catch { return ""; }
+}
+export function saveOwnerKey(key) {
+  try { key ? localStorage.setItem(KEY_STORAGE, key) : localStorage.removeItem(KEY_STORAGE); } catch {}
+}
+
+export class AlertsApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+// One call to the Worker's API with the owner key. Returns the parsed JSON.
+export async function alertsApi(path, { method = "GET", body, key, fetchImpl = fetch } = {}) {
+  let response;
+  try {
+    response = await fetchImpl(`${ALERTS_API}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${key}`, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store"
+    });
+  } catch {
+    throw new AlertsApiError("Couldn't reach the alerts service. Check your connection and try again.", 0);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new AlertsApiError(data.message || `The alerts service answered ${response.status}.`, response.status);
+  return data;
+}
+
+export const checkOwnerKey = (key, fetchImpl) => alertsApi("/api/check-key", { key, fetchImpl });
+export const addMovie = (key, name, fetchImpl) => alertsApi("/api/watches", { method: "POST", body: { name }, key, fetchImpl });
+export const removeMovie = (key, id, fetchImpl) => alertsApi(`/api/watches/${id}`, { method: "DELETE", key, fetchImpl });
+export const addExtraName = (key, id, name, fetchImpl) => alertsApi(`/api/watches/${id}/aliases`, { method: "POST", body: { name }, key, fetchImpl });
+export const removeExtraName = (key, id, name, fetchImpl) => alertsApi(`/api/watches/${id}/aliases`, { method: "POST", body: { name, remove: true }, key, fetchImpl });
+export const answerMatch = (key, id, code, yes, fetchImpl) => alertsApi(`/api/watches/${id}/confirm`, { method: "POST", body: { code, yes }, key, fetchImpl });
+
+export function describeHealth(health, now = Date.now(), live = true) {
   if (!health || (!health.lastOkAt && !health.lastErrorAt)) return { tone: "idle", text: "Not checked yet" };
   if (health.blockedUntil && Date.parse(health.blockedUntil) > now) return { tone: "warn", text: "Asked for verification; paused and retrying" };
   if (health.broken) return { tone: "bad", text: `Broken: ${health.failures} failed checks in a row` };
   if (health.failures) return { tone: "warn", text: `${health.failures} failed check${health.failures === 1 ? "" : "s"} in a row` };
+  // The saved GitHub copy only updates every ~30 minutes when nothing changes, so allow for that.
   const minutes = health.lastOkAt ? (now - Date.parse(health.lastOkAt)) / 60_000 : Infinity;
-  // The checker publishes every ~30 minutes when nothing changes, so allow for that.
-  if (minutes > 75) return { tone: "warn", text: "No recent checks; the checker may be stopped" };
+  if (minutes > (live ? 200 : 240)) return { tone: "warn", text: "No recent checks; the checker may be stopped" };
   return { tone: "ok", text: "Working" };
 }
 

@@ -207,3 +207,64 @@ test("Telegram and GitHub calls never call fetch as a method (Cloudflare Workers
   await new Publisher({ token: "g", repo: "o/r", fetchImpl: strictFetch }).request("GET", "/x");
   assert.equal(seen.length, 2);
 });
+
+test("first match by name waits for a yes/no; yes locks the code, no silences it", async () => {
+  const { confirmMatch } = await import("../src/watch.js");
+  const state = emptyState();
+  const { watch } = addWatch(state, "King", { now: NOW });
+  finishBaseline(state);
+  const telugu = venueScan("King", ["11:00 AM"]);
+  const first = applyVenueScan(state, telugu, NOW);
+  assert.equal(first[0].needsConfirm, true);
+  assert.match(openingAlert(watch, first), /Confirm it's the right movie on the Alerts page/);
+  assert.deepEqual(watch.pending.map((p) => [p.code, p.site]), [["ET00526667", "bookmyshow"]]);
+  confirmMatch(state, watch.id, "ET00526667", true);
+  assert.deepEqual(watch.pending, []);
+  const later = applyVenueScan(state, venueScan("King", ["11:00 AM", "06:00 PM"]), NOW);
+  assert.equal(later[0].needsConfirm, false, "after yes, the code is followed exactly");
+  // A different "King" (another code) at another theatre: asked again; answering no silences it.
+  const other = { ...venueScan("King", ["09:00 PM"], "2026-12-29", "RTDM") };
+  other.movies[0].versions[0].code = "ET00999999";
+  assert.equal(applyVenueScan(state, other, NOW)[0].needsConfirm, true);
+  confirmMatch(state, watch.id, "ET00999999", false);
+  assert.ok(!watch.openings["RTDM|2026-12-29"], "the wrong movie's opening is forgotten");
+  assert.deepEqual(applyVenueScan(state, other, NOW), [], "a rejected code never alerts again");
+});
+
+test("an extra name matches a title the main name misses", async () => {
+  const { addAlias } = await import("../src/watch.js");
+  const state = emptyState();
+  const { watch } = addWatch(state, "Peddi", { now: NOW });
+  finishBaseline(state);
+  assert.deepEqual(applyVenueScan(state, venueScan("Big Man", ["10:00 AM"]), NOW), []);
+  addAlias(state, watch.id, "Big Man");
+  assert.equal(applyVenueScan(state, venueScan("Big Man", ["10:00 AM"]), NOW).length, 1);
+});
+
+test("Alerts page API: reading is public, changes need the owner key", async () => {
+  const { handleApi, sameKey } = await import("../src/api.js");
+  const checker = await new Checker({ browser: {}, telegram: { enabled: false, broadcast: async () => 0, send: async () => true }, publisher: { publish: async () => false }, store: memoryStore(), log: { info() {}, warn() {}, error() {} } }).init();
+  const call = (method, path, body, key = "secret-key") => handleApi(checker, { method, path, body: body ? JSON.stringify(body) : "", key, ownerKey: "secret-key", now: NOW });
+  assert.equal((await call("GET", "/status", null, "")).status, 200);
+  assert.equal((await call("POST", "/api/watches", { name: "Peddi" }, "wrong")).status, 401);
+  assert.equal((await handleApi(checker, { method: "GET", path: "/api/check-key", key: "x", ownerKey: "" })).status, 503);
+  const added = await call("POST", "/api/watches", { name: "Peddi" });
+  assert.equal(added.status, 201);
+  assert.equal(checker.state.pendingFull, true, "adding starts a full check");
+  assert.equal((await call("POST", "/api/watches", { name: "peddi" })).body.existed, true);
+  assert.equal((await call("POST", "/api/watches", { name: "!!" })).status, 400);
+  assert.equal((await call("POST", "/api/watches/1/aliases", { name: "Big Man" })).status, 200);
+  assert.deepEqual(checker.state.watches[0].aliases, ["Big Man"]);
+  assert.equal((await call("POST", "/api/watches/1/confirm", { code: "ET1", yes: true })).status, 409, "nothing to answer yet");
+  assert.equal((await call("DELETE", "/api/watches/1")).status, 200);
+  assert.equal(checker.state.watches[0].active, false);
+  assert.equal((await call("DELETE", "/api/watches/1")).status, 404);
+  assert.ok(sameKey("abc", "abc") && !sameKey("abc", "abd") && !sameKey("ab", "abc") && !sameKey("", ""));
+});
+
+test("nothing is checked while the watchlist is empty", async () => {
+  const requests = [];
+  const checker = await new Checker({ browser: { get: async (site, url) => { requests.push(url); throw new Error("should not be called"); } }, telegram: { enabled: false, broadcast: async () => 0, send: async () => true }, publisher: { publish: async () => false }, store: memoryStore(), log: { info() {}, warn() {}, error() {} } }).init();
+  await checker.tick();
+  assert.deepEqual(requests, []);
+});
