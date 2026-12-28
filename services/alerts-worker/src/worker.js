@@ -8,6 +8,7 @@ import { Checker, TIMING } from "../../alerts-checker/src/checker.js";
 import { Publisher } from "../../alerts-checker/src/publish.js";
 import { Telegram } from "../../alerts-checker/src/telegram.js";
 import { bearer, handleApi } from "../../alerts-checker/src/api.js";
+import { Blocked } from "../../alerts-checker/src/parse.js";
 
 const list = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
 // The Alerts page (GitHub Pages) may call the API from the browser; other sites may only read /status.
@@ -28,7 +29,14 @@ const json = (body, status = 200, request = null) => new Response(JSON.stringify
 });
 
 // Opens Cloudflare's browser only when a check needs a page, and closes it after each run,
-// because browser time is billed while it's open.
+// because browser time is billed while it's open. Each site is opened once per run; further pages
+// are fetched from inside that open tab (same site), which is lighter than loading each page and
+// doesn't depend on navigation responses, which the browser sometimes reports without a status.
+const ORIGINS = {
+  bms: "https://in.bookmyshow.com/explore/home/madanapalle",
+  district: "https://www.district.in/movies/"
+};
+
 class CloudflareBrowser {
   constructor(binding) { this.binding = binding; this.browser = null; this.pages = {}; }
 
@@ -38,6 +46,9 @@ class CloudflareBrowser {
       const page = await this.browser.newPage();
       await page.setRequestInterception(true);
       page.on("request", (request) => (["image", "media", "font", "stylesheet"].includes(request.resourceType()) ? request.abort() : request.continue()));
+      const response = await page.goto(ORIGINS[site], { waitUntil: "domcontentloaded", timeout: 30_000 });
+      const status = response?.status() ?? 0;
+      if (status === 403 || status === 429) throw new Blocked(`HTTP ${status} opening ${site}`, status);
       this.pages[site] = page;
     }
     return this.pages[site];
@@ -45,8 +56,18 @@ class CloudflareBrowser {
 
   async get(site, url) {
     const page = await this.page(site);
-    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    return { status: response?.status() ?? 0, url: page.url(), html: await page.content() };
+    return page.evaluate(async (target) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const address = new URL(target);
+        const sameSite = address.hostname.replace(/^www\./, "") === location.hostname.replace(/^www\./, "");
+        const response = await fetch(sameSite ? address.pathname + address.search : target, { credentials: "include", signal: controller.signal, headers: { accept: "text/html" } });
+        return { status: response.status, url: response.url, html: await response.text() };
+      } finally {
+        clearTimeout(timer);
+      }
+    }, url);
   }
 
   async close() {

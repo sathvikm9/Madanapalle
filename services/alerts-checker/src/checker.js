@@ -165,9 +165,11 @@ export class Checker {
     const active = activeWatches(this.state);
     const waiting = waitingWatches(this.state).length > 0;
     // A full check can be asked for from a Telegram message handled in another request (Cloudflare).
-    const force = this.forceFull || Boolean(this.state.pendingFull);
+    // After a failed full check, wait a few minutes before trying again (browser time is limited).
+    const retryWait = this.state.fullRetryAt && Date.parse(this.state.fullRetryAt) > now && !this.forceFull;
+    const force = !retryWait && (this.forceFull || Boolean(this.state.pendingFull));
     this.forceFull = false;
-    this.state.pendingFull = false;
+    if (force) this.state.pendingFull = false;
 
     // Nothing on the watchlist: nothing to check. Checks start when a movie is added.
     if (!active.length) {
@@ -189,8 +191,14 @@ export class Checker {
       this.due.district = this.now().getTime() + this.jitter(this.timing.districtActiveMs);
       if (!ok && force) this.forceFull = true;
     }
-    if (this.forceFull) this.state.pendingFull = true;
-    if (force && !this.forceFull) await this.replyBaselines();
+    if (this.forceFull) {
+      this.forceFull = false;
+      this.state.pendingFull = true;
+      this.state.fullRetryAt = new Date(this.now().getTime() + 5 * 60_000).toISOString();
+    } else if (force) {
+      this.state.fullRetryAt = null;
+      await this.replyBaselines();
+    }
     await this.save();
     await this.dailyChores();
     await this.publish();
@@ -230,6 +238,7 @@ export class Checker {
   async requestFullCheck() {
     this.forceFull = true;
     this.state.pendingFull = true;
+    this.state.fullRetryAt = null;
     await this.save();
   }
 
@@ -249,7 +258,7 @@ export class Checker {
       const now = this.now();
       return reply([`Watching ${activeWatches(this.state).length} movie(s).`, healthLine("bms", this.state.health.bms, now), healthLine("district", this.state.health.district, now)].join("\n"));
     }
-    if (command === "check") { this.forceFull = true; this.state.pendingFull = true; await this.save(); return reply("Checking all 6 theatres now."); }
+    if (command === "check") { await this.requestFullCheck(); return reply("Checking all 6 theatres now."); }
     if (command === "stop") {
       if (!arg) return reply("Which one? Send /list, then /stop <number>.");
       const watch = stopWatch(this.state, arg, this.now());
@@ -262,9 +271,7 @@ export class Checker {
       await this.save();
       if (result.error) return reply(result.error);
       if (result.existed) return reply(`Already watching ${result.watch.name}.\n\n${watchSummary(result.watch)}`);
-      this.forceFull = true;
-      this.state.pendingFull = true;
-      await this.save();
+      await this.requestFullCheck();
       return reply(`👀 Watching ${result.watch.name} at all 6 Madanapalle theatres. Checking now…`);
     }
     return reply(HELP);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { Checker } from "../src/checker.js";
+import { Checker, TIMING } from "../src/checker.js";
 import { memoryStore } from "../src/file-store.js";
 import { base64 } from "../src/publish.js";
 import { recordFailure, recordSuccess, BROKEN_AFTER } from "../src/health.js";
@@ -267,4 +267,25 @@ test("nothing is checked while the watchlist is empty", async () => {
   const checker = await new Checker({ browser: { get: async (site, url) => { requests.push(url); throw new Error("should not be called"); } }, telegram: { enabled: false, broadcast: async () => 0, send: async () => true }, publisher: { publish: async () => false }, store: memoryStore(), log: { info() {}, warn() {}, error() {} } }).init();
   await checker.tick();
   assert.deepEqual(requests, []);
+});
+
+test("a failed first check retries after a pause, not every minute", async () => {
+  let now = new Date("2026-12-29T03:00:00Z");
+  let fail = true;
+  let calls = 0;
+  const browser = { get: async () => { calls += 1; if (fail) throw new PageError("HTTP 0"); return { status: 200, html: "" }; } };
+  const hour = 3_600_000;
+  const timing = { ...TIMING, cityWaitingMs: hour, cityIdleMs: hour, bmsSweepMatchedMs: hour, bmsSweepWaitingMs: hour, districtActiveMs: hour, jitterMs: 0 };
+  const checker = await new Checker({ browser, telegram: { enabled: false, broadcast: async () => 0, send: async () => true }, publisher: { publish: async () => false }, store: memoryStore(), timing, clock: () => now, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } }).init();
+  addWatch(checker.state, "Reality", { now });
+  await checker.requestFullCheck();
+  await checker.tick();
+  const afterFirst = calls;
+  assert.ok(checker.state.pendingFull && checker.state.fullRetryAt, "remembers to retry later");
+  now = new Date(now.getTime() + 60_000);
+  await checker.tick();
+  assert.equal(calls, afterFirst, "no retry one minute later");
+  now = new Date(now.getTime() + 5 * 60_000);
+  await checker.tick();
+  assert.ok(calls > afterFirst, "retries after the pause");
 });
