@@ -30,7 +30,8 @@ jobs:
         shell: bash
         run: |
           set +e
-          node src/check-once.js 2>&1 | tee result.txt
+          # Normal windowed Chrome on a virtual screen, to separate "server address" from "headless Chrome".
+          HEADLESS=false xvfb-run -a node src/check-once.js 2>&1 | tee result.txt
           status=${PIPESTATUS[0]}
           # Results as run notes, readable without signing in.
           while IFS= read -r line; do [ -n "$line" ] && echo "::notice title=check-once::${line:0:300}"; done < result.txt
