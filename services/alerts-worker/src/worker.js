@@ -109,34 +109,49 @@ export class AlertsChecker extends DurableObject {
     });
   }
 
-  // One-time test: can the Worker read BookMyShow and District with plain requests, no browser?
-  // Two requests, once; the result is kept at /probe. Answers "can we check faster for free?".
+  // One-time test of the lighter ways to check (kept at /probe): District's and BookMyShow's small
+  // data addresses with plain requests, and BookMyShow's data inside a lightly opened browser tab.
   async probePlainFetch() {
-    if (await this.ctx.storage.get("probe")) return;
-    const targets = {
-      bmsCityList: "https://in.bookmyshow.com/explore/movies-madanapalle",
-      bmsTheatre: `https://in.bookmyshow.com/cinemas/madanapalle/asr-a-c-4k-laser-dolby-surround-71-madanapalle/buytickets/ASRM/${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10).replaceAll("-", "")}`,
-      district: "https://www.district.in/movies/sai-chitra-theatre-a-c-4k-laser-dolby-surround-7-madanapalle-CD4903"
+    if (await this.ctx.storage.get("probe2")) return;
+    const istDate = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const rnd = (n, chars) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    const summarize = async (response, started) => {
+      const text = await response.text();
+      return { status: response.status, ms: Date.now() - started, kb: Math.round(text.length / 1024), shows: (text.match(/"(?:showTimeText|ShowTime)"/g) || []).length };
     };
     const result = { at: new Date().toISOString() };
-    for (const [name, url] of Object.entries(targets)) {
-      try {
-        const started = Date.now();
-        const response = await fetch(url, { headers: { accept: "text/html", "accept-language": "en-IN,en;q=0.9" }, redirect: "follow" });
-        const html = await response.text();
-        result[name] = {
-          status: response.status,
-          ms: Date.now() - started,
-          kb: Math.round(html.length / 1024),
-          pageData: html.includes("__INITIAL_STATE__") || html.includes("__NEXT_DATA__"),
-          challenge: /just a moment|cf-chl|attention required/i.test(html.slice(0, 50_000)),
-          mitigated: response.headers.get("cf-mitigated")
-        };
-      } catch (error) {
-        result[name] = { error: String(error?.message || error).slice(0, 200) };
-      }
+    try {
+      const started = Date.now();
+      const token = `${Date.now()}_${rnd(18, "0123456789")}_${rnd(11, "abcdefghijklmnopqrstuvwxyz0123456789")}`;
+      result.districtData = await summarize(await fetch(`https://www.district.in/gw/consumer/movies/v1/cinema/sessions?meta=1&reqData=1&version=3&site_id=1&channel=mweb&child_site_id=1&platform=district&cinemaId=4903&date=${istDate}`, {
+        headers: { accept: "application/json", "x-guest-token": token, "x-app-type": "ed_mweb", "x-request-id": crypto.randomUUID() }
+      }), started);
+    } catch (error) { result.districtData = { error: String(error?.message || error).slice(0, 200) }; }
+    const byVenue = `https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue?dateCode=${istDate.replaceAll("-", "")}&venueCode=ASRM&regionCode=MDNP`;
+    try {
+      const started = Date.now();
+      result.bmsDataPlain = await summarize(await fetch(byVenue, { headers: { accept: "application/json" } }), started);
+    } catch (error) { result.bmsDataPlain = { error: String(error?.message || error).slice(0, 200) }; }
+    let browser;
+    try {
+      const started = Date.now();
+      browser = await puppeteer.launch(this.env.BROWSER);
+      const launched = Date.now();
+      const page = await browser.newPage();
+      const opened = await page.goto("https://in.bookmyshow.com/robots.txt", { waitUntil: "domcontentloaded", timeout: 30_000 });
+      const openedAt = Date.now();
+      const data = await page.evaluate(async (path) => {
+        const response = await fetch(path, { headers: { accept: "application/json" } });
+        const text = await response.text();
+        return { status: response.status, kb: Math.round(text.length / 1024), shows: (text.match(/"ShowTime"/g) || []).length };
+      }, new URL(byVenue).pathname + new URL(byVenue).search);
+      result.bmsDataInBrowser = { ...data, openStatus: opened?.status() ?? 0, launchMs: launched - started, openMs: openedAt - launched, totalMs: Date.now() - started };
+    } catch (error) {
+      result.bmsDataInBrowser = { error: String(error?.message || error).slice(0, 200) };
+    } finally {
+      if (browser) await browser.close().catch(() => {});
     }
-    await this.ctx.storage.put("probe", result);
+    await this.ctx.storage.put("probe2", result);
   }
 
   // One run at a time; a cron that fires while a run is still going is skipped.
@@ -156,7 +171,7 @@ export class AlertsChecker extends DurableObject {
     await this.ready;
     const url = new URL(request.url);
     if (url.pathname === "/tick") return json({ result: await this.runOnce() });
-    if (url.pathname === "/probe") return json((await this.ctx.storage.get("probe")) || { pending: true });
+    if (url.pathname === "/probe") return json((await this.ctx.storage.get("probe2")) || { pending: true });
     if (url.pathname === "/telegram") {
       const update = await request.json().catch(() => null);
       if (update?.message) await this.checker.handleMessage(update.message);
