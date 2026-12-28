@@ -1,0 +1,82 @@
+// Telegram message text. Plain text with emoji, no Markdown, so movie names can't break formatting.
+import { bmsSeatLayoutUrl, bmsVenueUrl, districtVenueUrl, venueByCode } from "./venues.js";
+import { openingsByVenue } from "./watch.js";
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function niceDate(iso) {
+  const [y, m, d] = String(iso).split("-").map(Number);
+  if (!y || !m || !d) return String(iso);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return `${DAYS[date.getUTCDay()]} ${d} ${MONTHS[m - 1]}`;
+}
+
+const versionLabel = (version) => [version.language, version.format].filter(Boolean).join(" ");
+
+export function bookingLink(venueCode, date, versions = []) {
+  const venue = venueByCode(venueCode);
+  if (!venue) return "";
+  const dateCode = date.replaceAll("-", "");
+  if (venue.provider === "district") return districtVenueUrl(venue, date);
+  const first = versions.flatMap((version) => version.shows.map((show) => ({ code: version.code, show }))).find((x) => x.show.sessionId);
+  return first ? bmsSeatLayoutUrl(first.code, venue.code, first.show.sessionId, dateCode) : bmsVenueUrl(venue, dateCode);
+}
+
+// One message per watched movie per check, listing every theatre/date that just opened.
+export function openingAlert(watch, events) {
+  const opened = events.filter((event) => event.kind === "opened");
+  const more = events.filter((event) => event.kind === "more_shows");
+  const title = events[0]?.title || watch.name;
+  const lines = [opened.length ? `🎟️ ${title}: bookings open in Madanapalle` : `➕ ${title}: more shows added`];
+  for (const event of [...opened, ...more].sort((a, b) => a.date.localeCompare(b.date) || a.venueCode.localeCompare(b.venueCode))) {
+    const venue = venueByCode(event.venueCode);
+    const kinds = [...new Set(event.versions.map(versionLabel).filter(Boolean))].join(", ");
+    lines.push("");
+    lines.push(`📍 ${venue?.name || event.venueCode} · ${niceDate(event.date)}${event.kind === "more_shows" ? " (new shows)" : ""}`);
+    lines.push(`⏰ ${event.times.join(", ")}${kinds ? `  ·  ${kinds}` : ""}`);
+    const link = bookingLink(event.venueCode, event.date, event.versions);
+    if (link) lines.push(`👉 ${link}`);
+  }
+  return lines.join("\n");
+}
+
+export function watchSummary(watch) {
+  const groups = openingsByVenue(watch);
+  if (!groups.length) return `⏳ ${watch.name}: not open yet in any Madanapalle theatre.`;
+  const lines = [`🎟️ ${watch.matchedTitle || watch.name}: open now`];
+  for (const { venue, openings } of groups) {
+    lines.push(`📍 ${venue?.name || openings[0].venueCode}: ${openings.map((opening) => niceDate(opening.date)).join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
+export function listMessage(watches) {
+  if (!watches.length) return "You're not watching any movies. Send a movie name to start.";
+  return watches.map((watch) => {
+    const venues = new Set(Object.values(watch.openings).map((opening) => opening.venueCode));
+    const status = venues.size ? `open at ${venues.size} theatre${venues.size === 1 ? "" : "s"}` : "waiting";
+    return `#${watch.id} ${watch.name} · ${status}`;
+  }).join("\n") + "\n\nStop one with /stop <number>.";
+}
+
+export function healthLine(name, health = {}, now = new Date()) {
+  const label = name === "bms" ? "BookMyShow" : "District (Sai Chitra)";
+  if (!health.lastOkAt && !health.lastErrorAt) return `• ${label}: not checked yet`;
+  const minutes = health.lastOkAt ? Math.round((now - new Date(health.lastOkAt)) / 60000) : null;
+  if (health.blockedUntil && Date.parse(health.blockedUntil) > now.getTime()) return `• ${label}: ⚠️ blocked, retrying after ${new Date(health.blockedUntil).toISOString().slice(11, 16)} UTC`;
+  if (health.failures) return `• ${label}: ⚠️ ${health.failures} failed checks in a row (${health.lastError || "error"})`;
+  return `• ${label}: ✅ OK, last check ${minutes} min ago`;
+}
+
+export const HELP = [
+  "🎬 Madanapalle booking alerts",
+  "",
+  "Send a movie name (for example: Peddi) to get an alert when its bookings open at any of the 6 Madanapalle theatres.",
+  "",
+  "/list – movies you're watching",
+  "/stop <number> – stop watching",
+  "/status – checker health",
+  "/check – check now",
+  "/help – this message"
+].join("\n");

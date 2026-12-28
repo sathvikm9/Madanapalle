@@ -8,6 +8,8 @@ import AnalyticsAssistant from "./AnalyticsAssistant.jsx";
 import NotificationSettings from "./NotificationSettings.jsx";
 import ReportsView from "./ReportsView.jsx";
 import BmsTestingView from "./BmsTestingView.jsx";
+import AlertsView from "./AlertsView.jsx";
+import { isAlertsPath } from "./alerts.js";
 import { reportPwaInstallation, syncPushSubscription } from "./notifications.js";
 import {
   clampDashboardDate,
@@ -501,6 +503,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [viewMode, setViewMode] = useState(() => {
+    if (isAlertsPath(window.location.pathname, import.meta.env.BASE_URL) || pageParams.get("view") === "alerts") return "alerts";
     if (pageParams.get("view") === "reports") return "reports";
     if (BMS_TESTING_TAB_ENABLED && pageParams.get("view") === "testing") return "testing";
     return "shows";
@@ -530,6 +533,27 @@ export default function App() {
     if (viewMode === "shows" || viewMode === "movies") lastDailyViewRef.current = viewMode;
     setViewMode("reports");
   }
+
+  function openAlerts() {
+    if (viewMode === "shows" || viewMode === "movies") lastDailyViewRef.current = viewMode;
+    setViewMode("alerts");
+  }
+
+  // The Alerts tab has its own address, /Madanapalle/Alerts, so it can be bookmarked or shared.
+  useEffect(() => {
+    const onAlertsPath = isAlertsPath(window.location.pathname, import.meta.env.BASE_URL);
+    if (viewMode === "alerts" && !onAlertsPath) window.history.pushState({ view: "alerts" }, "", `${import.meta.env.BASE_URL}Alerts`);
+    if (viewMode !== "alerts" && onAlertsPath) window.history.pushState({ view: viewMode }, "", import.meta.env.BASE_URL);
+  }, [viewMode]);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (isAlertsPath(window.location.pathname, import.meta.env.BASE_URL)) setViewMode("alerts");
+      else setViewMode((current) => (current === "alerts" ? lastDailyViewRef.current : current));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   function openTesting() {
     if (viewMode === "shows" || viewMode === "movies") lastDailyViewRef.current = viewMode;
@@ -758,6 +782,8 @@ export default function App() {
   const selectedVenueName = data?.venue?.shortName || THEATRE_OPTIONS.find((venue) => venue.code === selectedVenue)?.shortName;
   const missedNote = `${data?.summary?.missedShows || 0} missed · ${data?.summary?.totalShows || 0} total`;
   const isDailyView = viewMode === "shows" || viewMode === "movies";
+  // Alerts and Testing don't use the collection tracker's data.
+  const isTrackerView = viewMode !== "testing" && viewMode !== "alerts";
 
   return (
     <div className="app-shell">
@@ -816,6 +842,14 @@ export default function App() {
             onClick={openReports}
           >
             Reports
+          </button>
+          <button
+            type="button"
+            className={viewMode === "alerts" ? "is-active" : ""}
+            aria-pressed={viewMode === "alerts"}
+            onClick={openAlerts}
+          >
+            Alerts
           </button>
           {BMS_TESTING_TAB_ENABLED && (
             <button
@@ -880,8 +914,10 @@ export default function App() {
         )}
 
         {inDemoMode && <div className="notice notice--demo">Demo preview — these are illustrative numbers, not live BookMyShow data.</div>}
-        {viewMode !== "testing" && error && <div className="notice notice--error"><strong>Unable to load the tracker.</strong> {error} <button onClick={() => load()}>Try again</button></div>}
-        {viewMode !== "testing" && loading && !data && <DashboardSkeleton />}
+        {isTrackerView && error && <div className="notice notice--error"><strong>Unable to load the tracker.</strong> {error} <button onClick={() => load()}>Try again</button></div>}
+        {isTrackerView && loading && !data && <DashboardSkeleton />}
+
+        {viewMode === "alerts" && <AlertsView />}
 
         {viewMode === "testing" && (
           <BmsTestingView
@@ -892,7 +928,7 @@ export default function App() {
           />
         )}
 
-        {data && viewMode !== "testing" && (
+        {data && isTrackerView && (
           <>
             {viewMode !== "reports" && <>
               <section className="metrics" aria-label="Daily totals">

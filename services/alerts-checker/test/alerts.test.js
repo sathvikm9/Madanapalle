@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import test from "node:test";
+import { Checker } from "../src/checker.js";
+import { recordFailure, recordSuccess, BROKEN_AFTER } from "../src/health.js";
+import { titleMatches } from "../src/match.js";
+import { openingAlert } from "../src/messages.js";
+import { Blocked, PageError, assertPage, extractInitialState, parseCityMovies, parseDistrictVenue, parseVenuePage } from "../src/parse.js";
+import { stableKey } from "../src/publish.js";
+import { parseCommand } from "../src/telegram.js";
+import { addWatch, applyCityList, applyVenueScan, emptyState, finishBaseline, publicState, stopWatch } from "../src/watch.js";
+
+const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+const NOW = new Date("2026-12-29T03:00:00Z");
+
+test("reads the real Madanapalle city list", () => {
+  const movies = parseCityMovies(fixture("bms-city.json"));
+  assert.deepEqual(movies.map((m) => m.title), ["Dada", "King", "Reality", "Rendu Aakashalu"]);
+  assert.equal(movies.find((m) => m.title === "King").code, "ET00455480");
+});
+
+test("reads a real theatre page: open dates, versions and shows", () => {
+  const scan = parseVenuePage(fixture("bms-venue-SKMD-20261229.json"), "SKMD", "20261229");
+  assert.deepEqual(scan.openDates, ["20261229", "20261230", "20261231"]);
+  assert.equal(scan.date, "2026-12-29");
+  assert.equal(scan.movies[0].title, "King");
+  assert.deepEqual(scan.movies[0].versions[0], {
+    code: "ET00526667", language: "Telugu", format: "2D",
+    shows: ["11:00 AM", "02:30 PM", "06:00 PM", "09:40 PM"].map((time, i) => ({ time, screen: "Sree Krishna A/C", sessionId: String(6821 + i) }))
+  });
+});
+
+test("takes the date from BookMyShow's data when it answers a closed date with an open one", () => {
+  const scan = parseVenuePage(fixture("bms-venue-SKMD-20261229.json"), "SKMD", "20270105");
+  assert.equal(scan.date, "2026-12-29");
+});
+
+test("reads Sai Chitra on District once, even though District repeats the block", () => {
+  const scan = parseDistrictVenue(fixture("district-SCM-2026-12-29.json"), 4903, "2026-12-29");
+  assert.deepEqual(scan.openDates, ["2026-12-29", "2026-12-30", "2026-12-31"]);
+  assert.equal(scan.movies.length, 1);
+  assert.equal(scan.movies[0].title, "Avengers: Doomsday");
+  assert.deepEqual(scan.movies[0].versions[0].shows.map((s) => s.time), ["11:00 AM", "02:00 PM", "06:00 PM", "09:00 PM"]);
+});
+
+test("verification pages and 403/429 count as blocked, never as 'not open'", () => {
+  assert.throws(() => assertPage(403, "", "__INITIAL_STATE__"), Blocked);
+  assert.throws(() => assertPage(429, "", "__INITIAL_STATE__"), Blocked);
+  assert.throws(() => assertPage(200, "<title>Just a moment...</title>", "__INITIAL_STATE__"), Blocked);
+  assert.throws(() => assertPage(200, "<html>nothing</html>", "__INITIAL_STATE__"), PageError);
+  assert.throws(() => extractInitialState("<html></html>"), PageError);
+});
+
+test("movie name matching", () => {
+  assert.ok(titleMatches("Peddi", "Peddi"));
+  assert.ok(titleMatches("peddi", "Peddi (Telugu)"));
+  assert.ok(titleMatches("King", "King"));
+  assert.ok(!titleMatches("King", "Kingdom"));
+  assert.ok(!titleMatches("King", "The Lion King Returns"));
+  assert.ok(titleMatches("Doomsday", "Avengers: Doomsday"));
+  assert.ok(titleMatches("Avengers Doomsday", "Avengers: Doomsday"));
+  assert.ok(titleMatches("January 12 Vidudhala", "January 12 Vidudala"));
+  assert.ok(!titleMatches("Dada", "Reality"));
+});
+
+function venueScan(title, times, date = "2026-12-29", venueCode = "SKMD") {
+  return { venueCode, date, dateCode: date.replaceAll("-", ""), openDates: [], movies: [{ title, code: "", versions: [{ code: "ET00526667", language: "Telugu", format: "2D", shows: times.map((time, i) => ({ time, screen: "S1", sessionId: String(100 + i) })) }] }] };
+}
+
+test("a new watch learns what is already open quietly, then alerts on new theatres, dates and shows", () => {
+  const state = emptyState();
+  const { watch } = addWatch(state, "King", { by: "42", now: NOW });
+  assert.deepEqual(applyVenueScan(state, venueScan("King", ["11:00 AM"]), NOW), [], "baseline stays quiet");
+  assert.deepEqual(finishBaseline(state).map((w) => w.id), [watch.id]);
+  assert.deepEqual(applyVenueScan(state, venueScan("King", ["11:00 AM"]), NOW), [], "nothing new");
+  const more = applyVenueScan(state, venueScan("King", ["11:00 AM", "02:30 PM"]), NOW);
+  assert.deepEqual(more.map((e) => [e.kind, e.times]), [["more_shows", ["02:30 PM"]]]);
+  const newDate = applyVenueScan(state, venueScan("King", ["11:00 AM"], "2026-12-30"), NOW);
+  assert.deepEqual(newDate.map((e) => [e.kind, e.date]), [["opened", "2026-12-30"]]);
+  const newVenue = applyVenueScan(state, venueScan("King", ["10:00 AM"], "2026-12-29", "RTDM"), NOW);
+  assert.deepEqual(newVenue.map((e) => [e.kind, e.venueCode]), [["opened", "RTDM"]]);
+  assert.deepEqual(applyVenueScan(state, venueScan("Dada", ["10:00 AM"]), NOW), [], "other movies are ignored");
+  const text = openingAlert(watch, newVenue);
+  assert.match(text, /King: bookings open in Madanapalle/);
+  assert.match(text, /Ravi · Tue 29 Dec/);
+  assert.match(text, /seat-layout\/ET00526667\/RTDM\/100\/20261229/);
+});
+
+test("the city list triggers a theatre scan when a watched movie first appears", () => {
+  const state = emptyState();
+  addWatch(state, "Peddi", { now: NOW });
+  assert.equal(applyCityList(state, [{ code: "ET1", title: "King" }], NOW).length, 0);
+  assert.equal(applyCityList(state, [{ code: "ET1", title: "King" }, { code: "ET00999999", title: "Peddi" }], NOW).length, 1);
+  assert.equal(applyCityList(state, [{ code: "ET00999999", title: "Peddi" }], NOW).length, 0, "only the first appearance triggers");
+});
+
+test("watchlist add, duplicate and stop", () => {
+  const state = emptyState();
+  assert.equal(addWatch(state, "Peddi").watch.id, 1);
+  assert.equal(addWatch(state, " peddi ").existed, true);
+  assert.ok(addWatch(state, "!!!").error);
+  assert.equal(stopWatch(state, "1").name, "Peddi");
+  assert.equal(stopWatch(state, "1"), null);
+});
+
+test("Telegram commands", () => {
+  assert.deepEqual(parseCommand("Peddi"), { command: "watch", arg: "Peddi" });
+  assert.deepEqual(parseCommand("/watch Peddi"), { command: "watch", arg: "Peddi" });
+  assert.deepEqual(parseCommand("/stop@MplAlertsBot 3"), { command: "stop", arg: "3" });
+  assert.equal(parseCommand("/start").command, "help");
+});
+
+test("health: broken after repeated failures, paused when blocked, and a recovery message", () => {
+  const state = emptyState();
+  for (let i = 1; i < BROKEN_AFTER; i += 1) assert.equal(recordFailure(state, "bms", new PageError("x"), NOW), null);
+  assert.match(recordFailure(state, "bms", new PageError("x"), NOW), /BROKEN/);
+  assert.match(recordSuccess(state, "bms", NOW), /working again/);
+  assert.match(recordFailure(state, "district", new Blocked("HTTP 429", 429), NOW), /Pausing checks for 2 min/);
+  assert.ok(Date.parse(state.health.district.blockedUntil) > NOW.getTime());
+  assert.equal(recordFailure(state, "district", new Blocked("HTTP 429", 429), NOW), null, "one message per block");
+});
+
+test("the public status hides chat IDs and ignores timestamp-only changes", () => {
+  const state = emptyState();
+  addWatch(state, "Peddi", { by: "123456", now: NOW });
+  const snapshot = publicState(state, NOW);
+  assert.ok(!JSON.stringify(snapshot).includes("123456"));
+  state.health.bms = { lastOkAt: NOW.toISOString(), failures: 0 };
+  const a = stableKey(publicState(state, NOW));
+  state.health.bms.lastOkAt = new Date(NOW.getTime() + 60_000).toISOString();
+  assert.equal(stableKey(publicState(state, new Date(NOW.getTime() + 60_000))), a);
+});
+
+test("checker end to end with a fake browser: quiet baseline, then one alert when a theatre opens", async () => {
+  const dir = fs.mkdtempSync("/tmp/mpl-alerts-");
+  const city = fixture("bms-city.json");
+  let venueState = fixture("bms-venue-SKMD-20261229.json");
+  const district = fixture("district-SCM-2026-12-29.json");
+  const html = (obj, nextData) => nextData
+    ? `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(obj)}</script>`
+    : `<script>window.__INITIAL_STATE__ = ${JSON.stringify(obj)};</script>`;
+  const emptyVenue = (code) => ({ venueShowtimesFunctionalApi: { queries: { [`getShowtimesByVenue-${code}-20261229`]: { status: "fulfilled", data: { showDatesArray: [], showDetailsTransformed: { Event: [] } } } } } });
+  const requests = [];
+  const browser = {
+    async get(site, url) {
+      requests.push(url);
+      if (site === "district") return { status: 200, html: html(district, true) };
+      if (url.includes("/explore/movies-")) return { status: 200, html: html(city) };
+      const code = url.match(/buytickets\/([A-Z]+)\//)[1];
+      return { status: 200, html: html(code === "SKMD" ? venueState : emptyVenue(code)) };
+    },
+    async close() {}
+  };
+  const sent = [];
+  const telegram = { enabled: true, isAllowed: () => true, send: async (chat, text) => { sent.push({ chat, text }); return true; }, broadcast: async (text) => { sent.push({ chat: "alerts", text }); return 1; } };
+  let now = new Date("2026-12-29T03:00:00Z"); // 8:30 AM India, before the daily heartbeat
+  const checker = new Checker({ browser, telegram, publisher: { publish: async () => false }, stateFile: `${dir}/state.json`, clock: () => now, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } });
+
+  await checker.handleMessage({ chat: { id: 42 }, text: "King" });
+  await checker.tick();
+  assert.equal(sent.filter((m) => m.chat === "alerts").length, 0, "no alert for what was already open");
+  assert.match(sent.find((m) => String(m.chat) === "42" && /open now/.test(m.text)).text, /📍 Sri Krishna: Tue 29 Dec/);
+
+  // Ravi adds King on 29 Dec; the next theatre sweep alerts once.
+  venueState = fixture("bms-venue-SKMD-20261229.json");
+  const raviKing = JSON.parse(JSON.stringify(venueState).replaceAll("SKMD", "RTDM").replaceAll("Sree Krishna A/C", "Ravi Screen"));
+  const original = browser.get;
+  browser.get = async (site, url) => (url.includes("/RTDM/") ? { status: 200, html: html(raviKing) } : original(site, url));
+  now = new Date(now.getTime() + 11 * 60_000);
+  await checker.tick();
+  const alerts = sent.filter((m) => m.chat === "alerts");
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0].text, /📍 Ravi · Tue 29 Dec/);
+  now = new Date(now.getTime() + 11 * 60_000);
+  await checker.tick();
+  assert.equal(sent.filter((m) => m.chat === "alerts").length, 1, "the same opening never alerts twice");
+  assert.ok(requests.some((url) => url.includes("district.in")));
+});

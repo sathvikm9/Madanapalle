@@ -1,0 +1,15 @@
+services:
+  alerts-checker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ALERTS_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    shm_size: "1gb"
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

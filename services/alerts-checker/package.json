@@ -1,0 +1,19 @@
+{
+  "name": "mpl-alerts-checker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram alerts when a watched movie's bookings open at any of the 6 Madanapalle theatres",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "check-once": "node --env-file-if-exists=.env src/check-once.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

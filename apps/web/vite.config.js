@@ -30,8 +30,25 @@ function retainLegacyPwaAssets() {
   };
 }
 
+// GitHub Pages has no rewrite rules, so /Madanapalle/Alerts needs its own copy of the page.
+// The <base> tag keeps the page's relative links (manifest, icons) pointing at the site root.
+function alertsRoute() {
+  let base = "/";
+  return {
+    name: "alerts-route",
+    configResolved(config) { base = config.base; },
+    async writeBundle(options) {
+      const { readFile, writeFile, mkdir } = await import("node:fs/promises");
+      const { join } = await import("node:path");
+      const html = await readFile(join(options.dir, "index.html"), "utf8");
+      await mkdir(join(options.dir, "Alerts"), { recursive: true });
+      await writeFile(join(options.dir, "Alerts", "index.html"), html.replace("<head>", `<head>\n    <base href="${base}" />`));
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), retainLegacyPwaAssets()],
+  plugins: [react(), retainLegacyPwaAssets(), alertsRoute()],
   base: process.env.VITE_BASE_PATH || "/",
   build: {
     rollupOptions: {

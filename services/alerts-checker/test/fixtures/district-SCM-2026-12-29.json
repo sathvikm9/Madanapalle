@@ -1,0 +1,144 @@
+{
+ "props": {
+  "pageProps": {
+   "initialState": {
+    "movies": {
+     "cinemaSessions": {
+      "49032026-12-29": {
+       "meta": {
+        "cinema": {
+         "id": 4903
+        }
+       },
+       "data": {
+        "sessionDates": [
+         "2026-12-29",
+         "2026-12-30",
+         "2026-12-31"
+        ]
+       },
+       "pageData": {
+        "sessions": [],
+        "arrangedSessions": [
+         {
+          "entityName": "Avengers: Doomsday",
+          "data": {
+           "name": "Avengers: Doomsday",
+           "id": "OBEP3G"
+          },
+          "sessions": [
+           {
+            "showDate": "2026-12-29",
+            "showTimeText": "11:00 AM",
+            "sid": "35480__1798522200__753__2476349",
+            "mid": "OBEP3G",
+            "lang": "Telugu",
+            "scrnFmt": "3D",
+            "audi": "SP SAI CHITRA 4K LASER"
+           },
+           {
+            "showDate": "2026-12-29",
+            "showTimeText": "02:00 PM",
+            "sid": "35480__1798533000__753__2476350",
+            "mid": "OBEP3G",
+            "lang": "Telugu",
+            "scrnFmt": "3D",
+            "audi": "SP SAI CHITRA 4K LASER"
+           },
+           {
+            "showDate": "2026-12-29",
+            "showTimeText": "06:00 PM",
+            "sid": "35480__1798547400__753__2476351",
+            "mid": "OBEP3G",
+            "lang": "Telugu",
+            "scrnFmt": "3D",
+            "audi": "SP SAI CHITRA 4K LASER"
+           },
+           {
+            "showDate": "2026-12-29",
+            "showTimeText": "09:00 PM",
+            "sid": "35480__1798558200__753__2476352",
+            "mid": "OBEP3G",
+            "lang": "Telugu",
+            "scrnFmt": "3D",
+            "audi": "SP SAI CHITRA 4K LASER"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "data": {
+    "serverState": {
+     "49032026-12-29": {
+      "meta": {
+       "cinema": {
+        "id": 4903
+       }
+      },
+      "data": {
+       "sessionDates": [
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31"
+       ]
+      },
+      "pageData": {
+       "sessions": [],
+       "arrangedSessions": [
+        {
+         "entityName": "Avengers: Doomsday",
+         "data": {
+          "name": "Avengers: Doomsday",
+          "id": "OBEP3G"
+         },
+         "sessions": [
+          {
+           "showDate": "2026-12-29",
+           "showTimeText": "11:00 AM",
+           "sid": "35480__1798522200__753__2476349",
+           "mid": "OBEP3G",
+           "lang": "Telugu",
+           "scrnFmt": "3D",
+           "audi": "SP SAI CHITRA 4K LASER"
+          },
+          {
+           "showDate": "2026-12-29",
+           "showTimeText": "02:00 PM",
+           "sid": "35480__1798533000__753__2476350",
+           "mid": "OBEP3G",
+           "lang": "Telugu",
+           "scrnFmt": "3D",
+           "audi": "SP SAI CHITRA 4K LASER"
+          },
+          {
+           "showDate": "2026-12-29",
+           "showTimeText": "06:00 PM",
+           "sid": "35480__1798547400__753__2476351",
+           "mid": "OBEP3G",
+           "lang": "Telugu",
+           "scrnFmt": "3D",
+           "audi": "SP SAI CHITRA 4K LASER"
+          },
+          {
+           "showDate": "2026-12-29",
+           "showTimeText": "09:00 PM",
+           "sid": "35480__1798558200__753__2476352",
+           "mid": "OBEP3G",
+           "lang": "Telugu",
+           "scrnFmt": "3D",
+           "audi": "SP SAI CHITRA 4K LASER"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

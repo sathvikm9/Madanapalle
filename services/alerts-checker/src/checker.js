@@ -1,0 +1,282 @@
+// The alerts checker: watches BookMyShow's Madanapalle movie list and the 6 theatres for the
+// movies on the watchlist, and sends Telegram alerts when their bookings open.
+import fs from "node:fs";
+import path from "node:path";
+import { isPaused, recordFailure, recordSuccess } from "./health.js";
+import { HELP, healthLine, listMessage, openingAlert, watchSummary } from "./messages.js";
+import { assertPage, extractInitialState, extractNextData, parseCityMovies, parseDistrictVenue, parseVenuePage } from "./parse.js";
+import { parseCommand } from "./telegram.js";
+import { BMS_VENUES, DISTRICT_VENUES, bmsCityMoviesUrl, bmsVenueUrl, districtVenueUrl } from "./venues.js";
+import {
+  activeWatches, addWatch, applyCityList, applyVenueScan, finishBaseline, logAlert, normalizeState,
+  pruneOldOpenings, publicState, stopWatch, waitingWatches
+} from "./watch.js";
+
+const MIN = 60_000;
+export const TIMING = Object.freeze({
+  cityWaitingMs: 60_000,          // city list, while a watched movie hasn't opened anywhere yet
+  cityIdleMs: 15 * MIN,           // city list, otherwise (keeps health fresh)
+  bmsSweepMatchedMs: 10 * MIN,    // theatre pages, once a watched movie is open somewhere
+  bmsSweepWaitingMs: 30 * MIN,    // theatre pages, safety net while waiting
+  districtActiveMs: 5 * MIN,      // Sai Chitra, while any watch is active
+  districtIdleMs: 30 * MIN,
+  dateRefreshMs: 25 * MIN,        // how long a theatre/date page stays fresh within sweeps
+  requestGapMs: 2_000,            // pause between two page requests to the same site
+  jitterMs: 10_000
+});
+
+export function indiaToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+const indiaHour = (now) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
+
+export class Checker {
+  constructor({ browser, telegram, publisher, stateFile, heartbeatHour = 9, timing = TIMING, log = console, clock = () => new Date(), sleep }) {
+    this.browser = browser;
+    this.telegram = telegram;
+    this.publisher = publisher;
+    this.stateFile = stateFile;
+    this.heartbeatHour = heartbeatHour;
+    this.timing = timing;
+    this.log = log;
+    this.now = clock;
+    this.sleep = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.state = normalizeState(this.load());
+    this.due = { city: 0, bms: 0, district: 0 };
+    this.scannedAt = {}; // "SKMD|20270109" -> ms, within this process
+    this.forceFull = activeWatches(this.state).some((watch) => !watch.baselined);
+    this.stopping = false;
+  }
+
+  load() {
+    try { return JSON.parse(fs.readFileSync(this.stateFile, "utf8")); }
+    catch (error) { if (error.code !== "ENOENT") this.log.warn(`state file unreadable, starting fresh: ${error.message}`); return null; }
+  }
+
+  save() {
+    fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
+    const temp = `${this.stateFile}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify(this.state, null, 1));
+    fs.renameSync(temp, this.stateFile);
+  }
+
+  async alert(text) {
+    logAlert(this.state, text, this.now());
+    this.save();
+    const sent = await this.telegram.broadcast(text);
+    if (!sent) this.log.warn(`alert not delivered to Telegram: ${text.split("\n")[0]}`);
+  }
+
+  jitter(ms) { return ms + Math.round((Math.random() * 2 - 1) * this.timing.jitterMs); }
+
+  // ---- reading pages ----------------------------------------------------------------------
+
+  async readBms(url) {
+    const page = await this.browser.get("bms", url);
+    assertPage(page.status, page.html, "__INITIAL_STATE__");
+    return extractInitialState(page.html);
+  }
+
+  async readDistrict(url) {
+    const page = await this.browser.get("district", url);
+    assertPage(page.status, page.html, "__NEXT_DATA__");
+    return extractNextData(page.html);
+  }
+
+  async guarded(site, work) {
+    if (isPaused(this.state, site, this.now())) return false;
+    try {
+      await work();
+      const message = recordSuccess(this.state, site, this.now());
+      if (message) await this.alert(message);
+      return true;
+    } catch (error) {
+      this.log.warn(`${site} check failed: ${error.message}`);
+      const message = recordFailure(this.state, site, error, this.now());
+      this.save();
+      if (message) await this.alert(message);
+      return false;
+    }
+  }
+
+  // ---- the three checks -------------------------------------------------------------------
+
+  async checkCity() {
+    let triggered = [];
+    const ok = await this.guarded("bms", async () => {
+      const movies = parseCityMovies(await this.readBms(bmsCityMoviesUrl()));
+      triggered = applyCityList(this.state, movies, this.now());
+    });
+    if (ok && triggered.length) {
+      this.log.info(`city list now has ${triggered.map((watch) => watch.name).join(", ")}; scanning theatres`);
+      this.due.bms = 0;
+    }
+    return ok;
+  }
+
+  async sweepVenues(site, venues, force) {
+    const events = [];
+    const ok = await this.guarded(site, async () => {
+      const today = indiaToday(this.now());
+      for (const venue of venues) {
+        const first = site === "bms"
+          ? parseVenuePage(await this.readBms(bmsVenueUrl(venue, today.replaceAll("-", ""))), venue.code, today.replaceAll("-", ""))
+          : parseDistrictVenue(await this.readDistrict(districtVenueUrl(venue, today)), venue.cinemaId, today);
+        this.markScanned(venue.code, first.dateCode);
+        events.push(...applyVenueScan(this.state, first, this.now()));
+        const dates = first.openDates.map((code) => code.replaceAll("-", "")).filter((code) => code !== first.dateCode).slice(0, 10);
+        for (const dateCode of dates) {
+          if (!force && !this.isStale(venue.code, dateCode)) continue;
+          await this.sleep(this.timing.requestGapMs);
+          const iso = `${dateCode.slice(0, 4)}-${dateCode.slice(4, 6)}-${dateCode.slice(6, 8)}`;
+          const scan = site === "bms"
+            ? parseVenuePage(await this.readBms(bmsVenueUrl(venue, dateCode)), venue.code, dateCode)
+            : parseDistrictVenue(await this.readDistrict(districtVenueUrl(venue, iso)), venue.cinemaId, iso);
+          this.markScanned(venue.code, scan.dateCode);
+          events.push(...applyVenueScan(this.state, scan, this.now()));
+        }
+        await this.sleep(this.timing.requestGapMs);
+      }
+    });
+    await this.sendOpenings(events);
+    return ok;
+  }
+
+  markScanned(venueCode, dateCode) { this.scannedAt[`${venueCode}|${dateCode}`] = this.now().getTime(); }
+  isStale(venueCode, dateCode) {
+    const at = this.scannedAt[`${venueCode}|${dateCode}`];
+    return !at || this.now().getTime() - at >= this.timing.dateRefreshMs;
+  }
+
+  async sendOpenings(events) {
+    const byWatch = new Map();
+    for (const event of events) {
+      if (!byWatch.has(event.watch.id)) byWatch.set(event.watch.id, { watch: event.watch, events: [] });
+      byWatch.get(event.watch.id).events.push(event);
+    }
+    for (const { watch, events: list } of byWatch.values()) await this.alert(openingAlert(watch, list));
+    this.save();
+  }
+
+  // ---- scheduling -------------------------------------------------------------------------
+
+  async tick() {
+    const now = this.now().getTime();
+    const active = activeWatches(this.state);
+    const waiting = waitingWatches(this.state).length > 0;
+    const force = this.forceFull;
+    if (force) this.forceFull = false;
+
+    if (now >= this.due.city || force) {
+      await this.checkCity();
+      this.due.city = now + this.jitter(waiting ? this.timing.cityWaitingMs : this.timing.cityIdleMs);
+    }
+    if (active.length && (force || now >= this.due.bms)) {
+      const ok = await this.sweepVenues("bms", BMS_VENUES, force);
+      const openSomewhere = activeWatches(this.state).some((watch) => Object.keys(watch.openings).length);
+      this.due.bms = this.now().getTime() + this.jitter(openSomewhere ? this.timing.bmsSweepMatchedMs : this.timing.bmsSweepWaitingMs);
+      if (!ok && force) this.forceFull = true;
+    }
+    if (force || now >= this.due.district) {
+      const ok = await this.sweepVenues("district", DISTRICT_VENUES, force);
+      this.due.district = this.now().getTime() + this.jitter(active.length ? this.timing.districtActiveMs : this.timing.districtIdleMs);
+      if (!ok && force) this.forceFull = true;
+    }
+    if (force && !this.forceFull) await this.replyBaselines();
+    await this.dailyChores();
+    await this.publish();
+  }
+
+  // Tell whoever added a movie what's already open, once the first full check has finished.
+  async replyBaselines() {
+    for (const watch of finishBaseline(this.state)) {
+      const text = `${watchSummary(watch)}\n\nI'll alert you when it opens at more theatres or dates.`;
+      if (watch.addedBy) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
+    }
+    this.save();
+  }
+
+  async dailyChores() {
+    const now = this.now();
+    const today = indiaToday(now);
+    if (this.state.heartbeatDate === today || indiaHour(now) < this.heartbeatHour) return;
+    this.state.heartbeatDate = today;
+    pruneOldOpenings(this.state, today);
+    const watches = activeWatches(this.state);
+    const lines = ["👀 Still watching Madanapalle bookings", "", listMessage(watches).split("\n\n")[0], "", healthLine("bms", this.state.health.bms, now), healthLine("district", this.state.health.district, now)];
+    await this.alert(lines.join("\n"));
+  }
+
+  async publish() {
+    try { await this.publisher.publish(publicState(this.state, this.now())); }
+    catch (error) { this.log.warn(`publishing alerts status failed: ${error.message}`); }
+  }
+
+  // ---- Telegram commands ------------------------------------------------------------------
+
+  async handleMessage(message) {
+    const chatId = message?.chat?.id;
+    if (!chatId || typeof message.text !== "string") return;
+    if (!this.telegram.isAllowed(chatId)) {
+      await this.telegram.send(chatId, `This bot is private. Your chat ID is ${chatId}; ask the owner to add it.`).catch(() => {});
+      return;
+    }
+    const { command, arg } = parseCommand(message.text);
+    const reply = (text) => this.telegram.send(chatId, text).catch((error) => this.log.warn(error.message));
+    if (command === "help") return reply(`${HELP}\n\nYour chat ID: ${chatId}`);
+    if (command === "list") return reply(listMessage(activeWatches(this.state)));
+    if (command === "status") {
+      const now = this.now();
+      return reply([`Watching ${activeWatches(this.state).length} movie(s).`, healthLine("bms", this.state.health.bms, now), healthLine("district", this.state.health.district, now)].join("\n"));
+    }
+    if (command === "check") { this.forceFull = true; return reply("Checking all 6 theatres now."); }
+    if (command === "stop") {
+      if (!arg) return reply("Which one? Send /list, then /stop <number>.");
+      const watch = stopWatch(this.state, arg, this.now());
+      this.save();
+      return reply(watch ? `Stopped watching ${watch.name}.` : "I couldn't find that in your list. Send /list to see the numbers.");
+    }
+    if (command === "watch") {
+      if (!arg) return reply("Send the movie name, for example: Peddi");
+      const result = addWatch(this.state, arg, { by: chatId, now: this.now() });
+      this.save();
+      if (result.error) return reply(result.error);
+      if (result.existed) return reply(`Already watching ${result.watch.name}.\n\n${watchSummary(result.watch)}`);
+      this.forceFull = true;
+      return reply(`👀 Watching ${result.watch.name} at all 6 Madanapalle theatres. Checking now…`);
+    }
+    return reply(HELP);
+  }
+
+  async pollTelegram() {
+    while (!this.stopping) {
+      try {
+        const updates = await this.telegram.updates(this.state.telegram.offset || 0);
+        for (const update of updates || []) {
+          this.state.telegram.offset = update.update_id + 1;
+          await this.handleMessage(update.message);
+        }
+        if (updates?.length) this.save();
+      } catch (error) {
+        this.log.warn(`Telegram polling failed: ${error.message}`);
+        await this.sleep(10_000);
+      }
+    }
+  }
+
+  async run() {
+    this.log.info(`alerts checker started; ${activeWatches(this.state).length} active watch(es)`);
+    if (this.telegram.enabled) this.pollTelegram();
+    while (!this.stopping) {
+      try { await this.tick(); }
+      catch (error) { this.log.error(`check cycle failed: ${error.stack || error.message}`); }
+      await this.sleep(5_000);
+    }
+  }
+
+  async stop() {
+    this.stopping = true;
+    this.save();
+    await this.browser.close();
+  }
+}

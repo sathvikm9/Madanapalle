@@ -2392,3 +2392,50 @@ html[data-theme="dark"] body { color: var(--ink); background: #0d1312; }
   .assistant-thinking i { animation: none; opacity: .7; }
   .collector-health__signal, .collector-health__panel { animation: none; }
 }
+
+/* Alerts tab: booking-open alerts from services/alerts-checker */
+.alerts { padding-bottom: 40px; }
+.alerts__intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 24px 0 16px; }
+.alerts__intro h1 { margin: 0; font-family: "DM Serif Display", Georgia, serif; font-size: clamp(28px, 4vw, 38px); font-weight: 400; line-height: 1.08; letter-spacing: -.035em; }
+.alerts__intro > div > p { max-width: 560px; margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.alerts-how { max-width: 380px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); font-size: 12px; line-height: 1.5; }
+.alerts-how p { margin: 4px 0 0; color: var(--muted); }
+.alerts-how code { padding: 1px 5px; border-radius: 5px; color: var(--ink); background: var(--surface); font-size: 11px; }
+.alerts-how a { color: var(--ink); font-weight: 700; }
+.alerts-healthgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.alerts-health { display: flex; gap: 10px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); box-shadow: var(--shadow); }
+.alerts-health strong { font-size: 13px; }
+.alerts-health p { margin: 3px 0 0; font-size: 12px; }
+.alerts-health__dot { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; background: var(--muted); }
+.alerts-health--ok .alerts-health__dot { background: var(--green); }
+.alerts-health--warn .alerts-health__dot { background: #c88a12; }
+.alerts-health--bad .alerts-health__dot { background: var(--red); }
+.alerts-health--bad p:first-of-type { color: var(--red); font-weight: 700; }
+.alerts-heading { margin: 28px 0 10px; font-size: 15px; letter-spacing: -.01em; }
+.alerts-muted { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.alerts-watch { margin-bottom: 10px; padding: 14px 15px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: var(--shadow); }
+.alerts-watch__head { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.alerts-watch h3 { margin: 0; font-size: 17px; letter-spacing: -.015em; }
+.alerts-pill { flex: none; padding: 4px 10px; border-radius: 999px; color: var(--muted); background: var(--surface); font-size: 11px; font-weight: 700; }
+.alerts-pill--open { color: #fff; background: var(--green); }
+.alerts-openings { margin-top: 10px; border-top: 1px solid var(--line-soft); }
+.alerts-openings__row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
+.alerts-openings__row:last-child { border-bottom: 0; }
+.alerts-openings__theatre { font-weight: 700; }
+.alerts-openings__dates { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.alerts-openings__dates b { color: var(--ink); }
+.alerts-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.alerts-chips span { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-size: 12px; }
+.alerts-log { margin: 0; padding: 0; list-style: none; }
+.alerts-log li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.alerts-log time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.alerts-log pre { margin: 0; font: inherit; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.alerts-source { margin-top: 18px; }
+.alerts-source a { color: inherit; }
+@media (max-width: 700px) {
+  .alerts__intro { flex-direction: column; align-items: stretch; gap: 12px; margin-top: 14px; }
+  .alerts__intro h1 { font-size: clamp(25px, 7.1vw, 28px); }
+  .alerts-how { max-width: none; }
+  .alerts-healthgrid { grid-template-columns: 1fr; }
+  .alerts-openings__row, .alerts-log li { grid-template-columns: 1fr; gap: 4px; }
+}
