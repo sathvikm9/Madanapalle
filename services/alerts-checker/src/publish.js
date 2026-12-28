@@ -60,7 +60,7 @@ export class Publisher {
       const current = await this.request("GET", `${url}?ref=${this.branch}`);
       if (current.status === 200) this.sha = current.data.sha;
     }
-    const content = Buffer.from(`${JSON.stringify(snapshot, null, 1)}\n`).toString("base64");
+    const content = base64(`${JSON.stringify(snapshot, null, 1)}\n`);
     let result = await this.request("PUT", url, { message: "Update alerts status", content, branch: this.branch, ...(this.sha ? { sha: this.sha } : {}) });
     if (result.status === 409 || result.status === 422) {
       const current = await this.request("GET", `${url}?ref=${this.branch}`);
@@ -80,4 +80,12 @@ export class Publisher {
 export function stableKey(snapshot) {
   return JSON.stringify(snapshot, (key, value) =>
     ["generatedAt", "cityCheckedAt", "lastOkAt", "lastSeenAt", "lastErrorAt"].includes(key) ? undefined : value);
+}
+
+// UTF-8 text to base64, in Node and in Cloudflare Workers alike.
+export function base64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
 }

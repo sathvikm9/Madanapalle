@@ -4,6 +4,7 @@
 import path from "node:path";
 import { Browser } from "./browser.js";
 import { Checker } from "./checker.js";
+import { fileStore } from "./file-store.js";
 import { Publisher } from "./publish.js";
 import { Telegram } from "./telegram.js";
 
@@ -26,7 +27,7 @@ const checker = new Checker({
   browser: new Browser({ profileDir: path.join(dataDir, "chrome-profile"), headless: env.HEADLESS !== "false", executablePath: env.CHROME_PATH || undefined }),
   telegram,
   publisher,
-  stateFile: path.join(dataDir, "state.json"),
+  store: fileStore(path.join(dataDir, "state.json")),
   heartbeatHour: Number(env.HEARTBEAT_HOUR_IST || 9)
 });
 
@@ -38,4 +39,5 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
+await checker.init();
 await checker.run();

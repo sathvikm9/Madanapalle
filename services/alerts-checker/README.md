@@ -4,8 +4,14 @@ Sends a Telegram alert when a movie you're watching opens bookings at any of the
 theatres: Sri Krishna, Ravi, ASR, Mini Siddartha and Sunil on BookMyShow, and Sai Chitra on District.
 The dashboard's **Alerts** tab (`/Madanapalle/Alerts`) shows the same watchlist and status.
 
-It is completely separate from the collection tracker: no Cloudflare, no shared database. It runs on
-its own server and saves the Alerts tab's data to this repo's `alerts-data` branch.
+It is completely separate from the collection tracker: no shared Cloudflare account or database.
+It saves the Alerts tab's data to this repo's `alerts-data` branch, and runs either:
+
+- **on its own Cloudflare account** – see [`../alerts-worker`](../alerts-worker/README.md) (no PC needed), or
+- **on an always-on device with a normal home or office connection** – the steps below.
+
+Plain cloud servers (VPS, Oracle) aren't recommended: from a datacenter server, BookMyShow and
+District answered HTTP 403 in testing.
 
 ## How it checks
 

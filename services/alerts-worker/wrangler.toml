@@ -1,0 +1,33 @@
+# Madanapalle booking alerts. Deploy to the alerts' own Cloudflare account, never the collection
+# tracker's. Secrets (set by the GitHub deploy workflow): TELEGRAM_BOT_TOKEN, GITHUB_TOKEN,
+# TELEGRAM_WEBHOOK_SECRET, TELEGRAM_ALERT_CHAT_IDS, TELEGRAM_ALLOWED_CHAT_IDS.
+name = "mpl-alerts"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[browser]
+binding = "BROWSER"
+
+[[durable_objects.bindings]]
+name = "CHECKER"
+class_name = "AlertsChecker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AlertsChecker"]
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+ALERTS_REPO = "sathvikm9/Madanapalle"
+ALERTS_BRANCH = "alerts-data"
+HEARTBEAT_HOUR_IST = "9"
+# How often to check BookMyShow's Madanapalle list while a watched movie hasn't opened (seconds).
+# Cloudflare's free plan allows only 10 browser minutes a day: use 900 there. 60 needs the paid plan.
+CITY_WAITING_SECONDS = "60"
+
+[observability]
+enabled = true

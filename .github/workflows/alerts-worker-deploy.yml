@@ -1,0 +1,91 @@
+name: Deploy booking alerts (Cloudflare)
+
+# Deploys services/alerts-worker to the alerts' own Cloudflare account (not the collection tracker's),
+# then points the Telegram bot at it. All keys come from this repo's Actions secrets:
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   new Cloudflare account ("Edit Cloudflare Workers" token)
+#   ALERTS_TELEGRAM_BOT_TOKEN                     from @BotFather
+#   ALERTS_GITHUB_TOKEN                           fine-grained token, this repo only, Contents: read and write
+# and Actions variables (optional): ALERTS_TELEGRAM_CHAT_IDS, ALERTS_CITY_WAITING_SECONDS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - services/alerts-worker/**
+      - services/alerts-checker/src/**
+      - .github/workflows/alerts-worker-deploy.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts-worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/alerts-worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BOT_TOKEN: ${{ secrets.ALERTS_TELEGRAM_BOT_TOKEN }}
+      ALERTS_GITHUB_TOKEN: ${{ secrets.ALERTS_GITHUB_TOKEN }}
+      CHAT_IDS: ${{ vars.ALERTS_TELEGRAM_CHAT_IDS }}
+      CITY_SECONDS: ${{ vars.ALERTS_CITY_WAITING_SECONDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the keys are set
+        run: |
+          missing=""
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BOT_TOKEN ALERTS_GITHUB_TOKEN; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - run: npm ci
+      - run: cd ../alerts-checker && node --test test/*.test.js
+      - name: Deploy the Worker
+        id: deploy
+        run: |
+          vars=()
+          [ -n "$CITY_SECONDS" ] && vars+=(--var "CITY_WAITING_SECONDS:$CITY_SECONDS")
+          npx wrangler deploy "${vars[@]}" | tee deploy.log
+          url=$(grep -Eo 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then echo "::error::No workers.dev address in the deploy output. In the Cloudflare dashboard, open Workers & Pages once to choose your workers.dev subdomain, then run this again."; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Store the Worker's secrets
+        run: |
+          webhook_secret=$(openssl rand -hex 32)
+          echo "::add-mask::$webhook_secret"
+          echo "WEBHOOK_SECRET=$webhook_secret" >> "$GITHUB_ENV"
+          node -e '
+            const s = {
+              TELEGRAM_BOT_TOKEN: process.env.BOT_TOKEN,
+              GITHUB_TOKEN: process.env.ALERTS_GITHUB_TOKEN,
+              TELEGRAM_WEBHOOK_SECRET: process.argv[1],
+              TELEGRAM_ALERT_CHAT_IDS: process.env.CHAT_IDS || ""
+            };
+            require("fs").writeFileSync("secrets.json", JSON.stringify(s));
+          ' "$webhook_secret"
+          npx wrangler secret bulk secrets.json
+          rm -f secrets.json
+      - name: Point the Telegram bot at the Worker
+        run: |
+          curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${{ steps.deploy.outputs.url }}/telegram" \
+            --data-urlencode "secret_token=${WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message"]' \
+            --data-urlencode "drop_pending_updates=false" > /dev/null
+          curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setMyCommands" -H 'content-type: application/json' \
+            -d '{"commands":[{"command":"list","description":"Movies you are watching"},{"command":"stop","description":"Stop watching: /stop 2"},{"command":"status","description":"Checker health"},{"command":"check","description":"Check all 6 theatres now"},{"command":"help","description":"How to use this bot"}]}' > /dev/null
+          echo "Worker: ${{ steps.deploy.outputs.url }}  (status: ${{ steps.deploy.outputs.url }}/status)"
+          echo "::notice title=Booking alerts deployed::${{ steps.deploy.outputs.url }}/status"

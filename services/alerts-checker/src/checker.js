@@ -1,7 +1,5 @@
 // The alerts checker: watches BookMyShow's Madanapalle movie list and the 6 theatres for the
 // movies on the watchlist, and sends Telegram alerts when their bookings open.
-import fs from "node:fs";
-import path from "node:path";
 import { isPaused, recordFailure, recordSuccess } from "./health.js";
 import { HELP, healthLine, listMessage, openingAlert, watchSummary } from "./messages.js";
 import { assertPage, extractInitialState, extractNextData, parseCityMovies, parseDistrictVenue, parseVenuePage } from "./parse.js";
@@ -31,38 +29,40 @@ export function indiaToday(now = new Date()) {
 const indiaHour = (now) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(now));
 
 export class Checker {
-  constructor({ browser, telegram, publisher, stateFile, heartbeatHour = 9, timing = TIMING, log = console, clock = () => new Date(), sleep }) {
+  // `store` keeps the state: a JSON file on a home device or server, Durable Object storage on Cloudflare.
+  constructor({ browser, telegram, publisher, store, heartbeatHour = 9, timing = TIMING, log = console, clock = () => new Date(), sleep }) {
     this.browser = browser;
     this.telegram = telegram;
     this.publisher = publisher;
-    this.stateFile = stateFile;
+    this.store = store;
     this.heartbeatHour = heartbeatHour;
     this.timing = timing;
     this.log = log;
     this.now = clock;
     this.sleep = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.state = normalizeState(this.load());
+    this.state = normalizeState(null);
     this.due = { city: 0, bms: 0, district: 0 };
     this.scannedAt = {}; // "SKMD|20270109" -> ms, within this process
-    this.forceFull = activeWatches(this.state).some((watch) => !watch.baselined);
+    this.forceFull = false;
     this.stopping = false;
   }
 
-  load() {
-    try { return JSON.parse(fs.readFileSync(this.stateFile, "utf8")); }
-    catch (error) { if (error.code !== "ENOENT") this.log.warn(`state file unreadable, starting fresh: ${error.message}`); return null; }
+  async init() {
+    this.state = normalizeState(await this.store.load());
+    this.forceFull = activeWatches(this.state).some((watch) => !watch.baselined);
+    const due = this.state.due;
+    if (due && typeof due === "object") this.due = { ...this.due, ...due };
+    return this;
   }
 
-  save() {
-    fs.mkdirSync(path.dirname(this.stateFile), { recursive: true });
-    const temp = `${this.stateFile}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(this.state, null, 1));
-    fs.renameSync(temp, this.stateFile);
+  async save() {
+    this.state.due = this.due;
+    await this.store.save(this.state);
   }
 
   async alert(text) {
     logAlert(this.state, text, this.now());
-    this.save();
+    await this.save();
     const sent = await this.telegram.broadcast(text);
     if (!sent) this.log.warn(`alert not delivered to Telegram: ${text.split("\n")[0]}`);
   }
@@ -93,7 +93,7 @@ export class Checker {
     } catch (error) {
       this.log.warn(`${site} check failed: ${error.message}`);
       const message = recordFailure(this.state, site, error, this.now());
-      this.save();
+      await this.save();
       if (message) await this.alert(message);
       return false;
     }
@@ -155,7 +155,7 @@ export class Checker {
       byWatch.get(event.watch.id).events.push(event);
     }
     for (const { watch, events: list } of byWatch.values()) await this.alert(openingAlert(watch, list));
-    this.save();
+    await this.save();
   }
 
   // ---- scheduling -------------------------------------------------------------------------
@@ -164,8 +164,10 @@ export class Checker {
     const now = this.now().getTime();
     const active = activeWatches(this.state);
     const waiting = waitingWatches(this.state).length > 0;
-    const force = this.forceFull;
-    if (force) this.forceFull = false;
+    // A full check can be asked for from a Telegram message handled in another request (Cloudflare).
+    const force = this.forceFull || Boolean(this.state.pendingFull);
+    this.forceFull = false;
+    this.state.pendingFull = false;
 
     if (now >= this.due.city || force) {
       await this.checkCity();
@@ -182,7 +184,9 @@ export class Checker {
       this.due.district = this.now().getTime() + this.jitter(active.length ? this.timing.districtActiveMs : this.timing.districtIdleMs);
       if (!ok && force) this.forceFull = true;
     }
+    if (this.forceFull) this.state.pendingFull = true;
     if (force && !this.forceFull) await this.replyBaselines();
+    await this.save();
     await this.dailyChores();
     await this.publish();
   }
@@ -193,7 +197,7 @@ export class Checker {
       const text = `${watchSummary(watch)}\n\nI'll alert you when it opens at more theatres or dates.`;
       if (watch.addedBy) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
     }
-    this.save();
+    await this.save();
   }
 
   async dailyChores() {
@@ -229,20 +233,22 @@ export class Checker {
       const now = this.now();
       return reply([`Watching ${activeWatches(this.state).length} movie(s).`, healthLine("bms", this.state.health.bms, now), healthLine("district", this.state.health.district, now)].join("\n"));
     }
-    if (command === "check") { this.forceFull = true; return reply("Checking all 6 theatres now."); }
+    if (command === "check") { this.forceFull = true; this.state.pendingFull = true; await this.save(); return reply("Checking all 6 theatres now."); }
     if (command === "stop") {
       if (!arg) return reply("Which one? Send /list, then /stop <number>.");
       const watch = stopWatch(this.state, arg, this.now());
-      this.save();
+      await this.save();
       return reply(watch ? `Stopped watching ${watch.name}.` : "I couldn't find that in your list. Send /list to see the numbers.");
     }
     if (command === "watch") {
       if (!arg) return reply("Send the movie name, for example: Peddi");
       const result = addWatch(this.state, arg, { by: chatId, now: this.now() });
-      this.save();
+      await this.save();
       if (result.error) return reply(result.error);
       if (result.existed) return reply(`Already watching ${result.watch.name}.\n\n${watchSummary(result.watch)}`);
       this.forceFull = true;
+      this.state.pendingFull = true;
+      await this.save();
       return reply(`👀 Watching ${result.watch.name} at all 6 Madanapalle theatres. Checking now…`);
     }
     return reply(HELP);
@@ -256,7 +262,7 @@ export class Checker {
           this.state.telegram.offset = update.update_id + 1;
           await this.handleMessage(update.message);
         }
-        if (updates?.length) this.save();
+        if (updates?.length) await this.save();
       } catch (error) {
         this.log.warn(`Telegram polling failed: ${error.message}`);
         await this.sleep(10_000);
@@ -279,7 +285,7 @@ export class Checker {
 
   async stop() {
     this.stopping = true;
-    this.save();
+    await this.save();
     await this.browser.close();
   }
 }

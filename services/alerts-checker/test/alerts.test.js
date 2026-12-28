@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { Checker } from "../src/checker.js";
+import { memoryStore } from "../src/file-store.js";
+import { base64 } from "../src/publish.js";
 import { recordFailure, recordSuccess, BROKEN_AFTER } from "../src/health.js";
 import { titleMatches } from "../src/match.js";
 import { openingAlert } from "../src/messages.js";
@@ -132,7 +134,6 @@ test("the public status hides chat IDs and ignores timestamp-only changes", () =
 });
 
 test("checker end to end with a fake browser: quiet baseline, then one alert when a theatre opens", async () => {
-  const dir = fs.mkdtempSync("/tmp/mpl-alerts-");
   const city = fixture("bms-city.json");
   let venueState = fixture("bms-venue-SKMD-20261229.json");
   const district = fixture("district-SCM-2026-12-29.json");
@@ -154,7 +155,8 @@ test("checker end to end with a fake browser: quiet baseline, then one alert whe
   const sent = [];
   const telegram = { enabled: true, isAllowed: () => true, send: async (chat, text) => { sent.push({ chat, text }); return true; }, broadcast: async (text) => { sent.push({ chat: "alerts", text }); return 1; } };
   let now = new Date("2026-12-29T03:00:00Z"); // 8:30 AM India, before the daily heartbeat
-  const checker = new Checker({ browser, telegram, publisher: { publish: async () => false }, stateFile: `${dir}/state.json`, clock: () => now, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } });
+  const checker = new Checker({ browser, telegram, publisher: { publish: async () => false }, store: memoryStore(), clock: () => now, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } });
+  await checker.init();
 
   await checker.handleMessage({ chat: { id: 42 }, text: "King" });
   await checker.tick();
@@ -175,4 +177,19 @@ test("checker end to end with a fake browser: quiet baseline, then one alert whe
   await checker.tick();
   assert.equal(sent.filter((m) => m.chat === "alerts").length, 1, "the same opening never alerts twice");
   assert.ok(requests.some((url) => url.includes("district.in")));
+});
+
+test("base64 for GitHub keeps Telugu and emoji intact", () => {
+  assert.equal(Buffer.from(base64("సిద్ధార్థ 🎟️ ok"), "base64").toString("utf8"), "సిద్ధార్థ 🎟️ ok");
+});
+
+test("a /check or new movie from Telegram survives into the next run (separate requests on Cloudflare)", async () => {
+  const store = memoryStore();
+  const telegram = { enabled: true, isAllowed: () => true, send: async () => true, broadcast: async () => 1 };
+  const quiet = { info() {}, warn() {}, error() {} };
+  const first = await new Checker({ browser: {}, telegram, publisher: { publish: async () => false }, store, log: quiet }).init();
+  await first.handleMessage({ chat: { id: 7 }, text: "Peddi" });
+  const second = await new Checker({ browser: {}, telegram, publisher: { publish: async () => false }, store, log: quiet }).init();
+  assert.equal(second.state.pendingFull, true);
+  assert.equal(second.state.watches[0].name, "Peddi");
 });
