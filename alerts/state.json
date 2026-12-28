@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:03:57.844Z",
+ "generatedAt": "2026-12-28T22:04:00.467Z",
  "cityCheckedAt": "2026-12-28T22:03:43.629Z",
  "cityMovies": [
   {
@@ -23,21 +23,21 @@
  "health": {
   "bms": {
    "lastOkAt": "2026-12-28T22:03:43.629Z",
-   "failures": 3,
+   "failures": 5,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
    "lastError": "Unable to create new browser: code: 429: message: Rate limit exceeded",
-   "lastErrorAt": "2026-12-28T22:03:57.809Z"
+   "lastErrorAt": "2026-12-28T22:04:00.433Z"
   },
   "district": {
    "lastOkAt": "2026-12-28T22:03:56.591Z",
-   "failures": 1,
+   "failures": 2,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
    "lastError": "Unable to create new browser: code: 429: message: Rate limit exceeded",
-   "lastErrorAt": "2026-12-28T22:03:57.844Z"
+   "lastErrorAt": "2026-12-28T22:04:00.467Z"
   }
  },
  "watches": [
