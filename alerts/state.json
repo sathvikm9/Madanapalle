@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:35:15.259Z",
+ "generatedAt": "2026-12-28T22:36:15.461Z",
  "cityCheckedAt": "2026-12-28T22:32:01.518Z",
  "cityMovies": [
   {
@@ -59,7 +59,7 @@
    "id": 2,
    "name": "Reality",
    "aliases": [],
-   "active": true,
+   "active": false,
    "baselined": true,
    "confirmed": [
     {
@@ -73,7 +73,7 @@
    "pending": [],
    "rejectedCount": 0,
    "addedAt": "2026-12-28T22:31:58.215Z",
-   "stoppedAt": null,
+   "stoppedAt": "2026-12-28T22:36:02.500Z",
    "matchedTitle": "Reality",
    "openings": [
     {
