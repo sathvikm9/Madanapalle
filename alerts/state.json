@@ -1,7 +1,7 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:36:15.461Z",
- "cityCheckedAt": "2026-12-28T22:32:01.518Z",
+ "generatedAt": "2026-12-28T22:37:25.620Z",
+ "cityCheckedAt": "2026-12-28T22:36:41.833Z",
  "cityMovies": [
   {
    "code": "ET00519984",
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:32:37.486Z",
+   "lastOkAt": "2026-12-28T22:37:17.133Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-28T22:32:46.894Z",
+   "lastOkAt": "2026-12-28T22:37:25.620Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -329,6 +329,34 @@
      "lastSeenAt": "2026-12-28T22:32:35.486Z"
     }
    ]
+  },
+  {
+   "id": 3,
+   "name": "VISA: Vintara Saradaga",
+   "aliases": [],
+   "active": true,
+   "baselined": false,
+   "confirmed": [],
+   "pending": [],
+   "rejectedCount": 0,
+   "addedAt": "2026-12-28T22:36:38.218Z",
+   "stoppedAt": null,
+   "matchedTitle": null,
+   "openings": []
+  },
+  {
+   "id": 4,
+   "name": "Mysaa",
+   "aliases": [],
+   "active": true,
+   "baselined": false,
+   "confirmed": [],
+   "pending": [],
+   "rejectedCount": 0,
+   "addedAt": "2026-12-28T22:36:53.349Z",
+   "stoppedAt": null,
+   "matchedTitle": null,
+   "openings": []
   }
  ],
  "alerts": [
