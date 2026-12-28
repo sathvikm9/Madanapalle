@@ -1,7 +1,7 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:03:35.747Z",
- "cityCheckedAt": "2026-12-28T22:03:21.908Z",
+ "generatedAt": "2026-12-28T22:03:57.844Z",
+ "cityCheckedAt": "2026-12-28T22:03:43.629Z",
  "cityMovies": [
   {
    "code": "ET00519984",
@@ -22,21 +22,22 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:03:21.908Z",
+   "lastOkAt": "2026-12-28T22:03:43.629Z",
+   "failures": 3,
+   "broken": false,
+   "blocks": 0,
+   "blockedUntil": null,
+   "lastError": "Unable to create new browser: code: 429: message: Rate limit exceeded",
+   "lastErrorAt": "2026-12-28T22:03:57.809Z"
+  },
+  "district": {
+   "lastOkAt": "2026-12-28T22:03:56.591Z",
    "failures": 1,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
-   "lastError": "HTTP 0",
-   "lastErrorAt": "2026-12-28T22:03:26.476Z"
-  },
-  "district": {
-   "lastOkAt": "2026-12-28T22:03:35.747Z",
-   "failures": 0,
-   "broken": false,
-   "blocks": 0,
-   "blockedUntil": null,
-   "lastError": null
+   "lastError": "Unable to create new browser: code: 429: message: Rate limit exceeded",
+   "lastErrorAt": "2026-12-28T22:03:57.844Z"
   }
  },
  "watches": [
