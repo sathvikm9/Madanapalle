@@ -3,7 +3,7 @@ import { alertsStatusUrl, describeHealth, loadAlertsStatus, theatreName } from "
 
 const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
-const BOT = import.meta.env.VITE_ALERTS_BOT || "";
+const BOT = import.meta.env.VITE_ALERTS_BOT || "MPLAlertsbot";
 const REFRESH_MS = 2 * 60_000;
 
 function niceDay(iso) {

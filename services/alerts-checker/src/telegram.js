@@ -60,6 +60,17 @@ export class Telegram {
     return sent;
   }
 
+  // The command menu Telegram shows when you type "/".
+  async setCommands() {
+    return this.call("setMyCommands", { commands: [
+      { command: "list", description: "Movies you're watching" },
+      { command: "stop", description: "Stop watching: /stop 2" },
+      { command: "status", description: "Checker health" },
+      { command: "check", description: "Check all 6 theatres now" },
+      { command: "help", description: "How to use this bot" }
+    ] });
+  }
+
   async updates(offset, waitSeconds = 25) {
     return this.call("getUpdates", { offset, timeout: waitSeconds, allowed_updates: ["message"] }, (waitSeconds + 10) * 1000);
   }

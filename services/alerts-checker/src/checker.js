@@ -266,7 +266,10 @@ export class Checker {
 
   async run() {
     this.log.info(`alerts checker started; ${activeWatches(this.state).length} active watch(es)`);
-    if (this.telegram.enabled) this.pollTelegram();
+    if (this.telegram.enabled) {
+      this.telegram.setCommands?.().catch((error) => this.log.warn(`Telegram command menu not set: ${error.message}`));
+      this.pollTelegram();
+    }
     while (!this.stopping) {
       try { await this.tick(); }
       catch (error) { this.log.error(`check cycle failed: ${error.stack || error.message}`); }

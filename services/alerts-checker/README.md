@@ -36,7 +36,18 @@ Names match loosely: `Peddi` also matches "Peddi (Telugu)" and a 3D version; a 5
 be one letter off (Vidudhala / Vidudala). Short one-word names must be the title's first word, so
 `King` doesn't match "Kingdom".
 
-## Setup on an Oracle Cloud free server
+## Quick setup
+
+On the server (Ubuntu), run this and paste the two tokens when it asks. They're hidden while you type:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sathvikm9/Madanapalle/main/services/alerts-checker/setup.sh | bash
+```
+
+It installs Docker, downloads the code, runs one test check and starts the checker. Run it again
+any time to update. The bot is [@MPLAlertsbot](https://t.me/MPLAlertsbot).
+
+## Setup on an Oracle Cloud free server (manual steps)
 
 1. **Telegram bot.** In Telegram, message `@BotFather`, send `/newbot`, and copy the token.
 2. **GitHub token.** GitHub → Settings → Developer settings → Fine-grained tokens → Generate.
