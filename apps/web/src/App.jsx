@@ -35,6 +35,8 @@ const notificationsPreview = import.meta.env.DEV && pageParams.get("notification
 // Keep the server collector running, but hide its internal testing dashboard
 // from the production navigation until we intentionally publish it again.
 const BMS_TESTING_TAB_ENABLED = false;
+// The Alerts page works at /Madanapalle/Alerts; its tab button stays hidden until testing is finished.
+const ALERTS_TAB_ENABLED = false;
 // Keep Ask MPLTalkies implemented but hidden until the feature is ready to return.
 const ASK_MPLTALKIES_ENABLED = false;
 const INSTALL_DISMISSED_KEY = "mpltalkies-install-dismissed-at";
@@ -843,14 +845,16 @@ export default function App() {
           >
             Reports
           </button>
-          <button
-            type="button"
-            className={viewMode === "alerts" ? "is-active" : ""}
-            aria-pressed={viewMode === "alerts"}
-            onClick={openAlerts}
-          >
-            Alerts
-          </button>
+          {ALERTS_TAB_ENABLED && (
+            <button
+              type="button"
+              className={viewMode === "alerts" ? "is-active" : ""}
+              aria-pressed={viewMode === "alerts"}
+              onClick={openAlerts}
+            >
+              Alerts
+            </button>
+          )}
           {BMS_TESTING_TAB_ENABLED && (
             <button
               type="button"
