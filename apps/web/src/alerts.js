@@ -92,6 +92,23 @@ export function describeHealth(health, now = Date.now(), live = true) {
   return { tone: "ok", text: "Working" };
 }
 
+// How often the alerts service is checking, from its browser-time plan (Cloudflare's free plan
+// allows 10 browser minutes a day; nothing runs 12:00–6:30 AM India time).
+export function describeSchedule(schedule, now = Date.now()) {
+  if (!schedule || typeof schedule !== "object") return null;
+  const ist = new Date(now + 5.5 * 3_600_000);
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const used = Math.round(((schedule.usedMs || 0) / 60_000) * 10) / 10;
+  const usedText = `Free browser time used today: ${used} of 10 min.`;
+  if (minutes < 6 * 60 + 30) return { resting: true, text: "Resting until 6:30 AM. Checks run from 6:30 AM to midnight, India time." };
+  if (schedule.outOfTime || ["out_of_browser_time", "daily_browser_time_used", "daily_plan_used"].includes(schedule.reason)) {
+    return { resting: true, text: `Today's free browser time is used up, so checks start again at 6:30 AM. ${usedText}` };
+  }
+  const gap = Number(schedule.gapMinutes);
+  const every = Number.isFinite(gap) && gap > 0 ? `Checking every ${gap < 10 ? Math.round(gap * 2) / 2 : Math.round(gap)} min or so` : "Checking through the day";
+  return { resting: false, text: `${every}, until midnight India time. ${usedText}` };
+}
+
 export function isAlertsPath(pathname, base = "/") {
   const rest = pathname.startsWith(base) ? pathname.slice(base.length) : pathname.replace(/^\//, "");
   return /^alerts\/?$/i.test(rest);

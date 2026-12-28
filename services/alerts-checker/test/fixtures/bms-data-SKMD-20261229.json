@@ -1,0 +1,75 @@
+{
+ "ShowDatesArray": [
+  {
+   "DateCode": "20261229",
+   "isDisabled": false
+  },
+  {
+   "DateCode": "20261230",
+   "isDisabled": false
+  },
+  {
+   "DateCode": "20261231",
+   "isDisabled": false
+  },
+  {
+   "DateCode": "20270101",
+   "isDisabled": true
+  },
+  {
+   "DateCode": "20270102",
+   "isDisabled": true
+  },
+  {
+   "DateCode": "20270103",
+   "isDisabled": true
+  },
+  {
+   "DateCode": "20270104",
+   "isDisabled": true
+  }
+ ],
+ "ShowDetails": [
+  {
+   "Date": "20261229",
+   "Event": [
+    {
+     "EventTitle": "King",
+     "ChildEvents": [
+      {
+       "EventCode": "ET00526667",
+       "EventLanguage": "Telugu",
+       "EventDimension": "2D",
+       "ShowTimes": [
+        {
+         "ShowTime": "11:00 AM",
+         "ShowDateCode": "20261229",
+         "ScreenName": "Sree Krishna A/C",
+         "SessionId": "6821"
+        },
+        {
+         "ShowTime": "02:30 PM",
+         "ShowDateCode": "20261229",
+         "ScreenName": "Sree Krishna A/C",
+         "SessionId": "6822"
+        },
+        {
+         "ShowTime": "06:00 PM",
+         "ShowDateCode": "20261229",
+         "ScreenName": "Sree Krishna A/C",
+         "SessionId": "6823"
+        },
+        {
+         "ShowTime": "09:40 PM",
+         "ShowDateCode": "20261229",
+         "ScreenName": "Sree Krishna A/C",
+         "SessionId": "6824"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  addExtraName, addMovie, alertsStatusUrl, answerMatch, checkOwnerKey, describeHealth, loadAlertsStatus,
+  addExtraName, addMovie, alertsStatusUrl, answerMatch, checkOwnerKey, describeHealth, describeSchedule, loadAlertsStatus,
   readOwnerKey, removeExtraName, removeMovie, saveOwnerKey, siteName, theatreName
 } from "./alerts.js";
 
@@ -288,12 +288,8 @@ export default function AlertsView() {
             <HealthCard label="District (Sai Chitra)" health={status.health?.district} now={now} live={status.live} watching={active.length > 0} />
           </div>
 
-          {Boolean(status.cityMovies?.length) && active.length > 0 && (
-            <>
-              <h2 className="alerts-heading">Bookable in Madanapalle now</h2>
-              <p className="alerts-chips">{status.cityMovies.map((movie) => <span key={movie.code}>{movie.title}</span>)}</p>
-              <p className="alerts-muted">BookMyShow's city list, checked {ago(status.cityCheckedAt, now)}. Sai Chitra (District) isn't in this list.</p>
-            </>
+          {active.length > 0 && status.live !== false && describeSchedule(status.schedule, now) && (
+            <p className="alerts-muted alerts-schedule">{describeSchedule(status.schedule, now).text}</p>
           )}
 
           <h2 className="alerts-heading">Recent alerts</h2>

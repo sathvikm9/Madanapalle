@@ -4,19 +4,30 @@ Runs the alerts checker (`../alerts-checker/src`) as a Cloudflare Worker on **it
 account**, separate from the collection tracker. No PC or server needed.
 
 - A cron runs once a minute inside one Durable Object, which keeps the watchlist and history.
-- BookMyShow and District pages are read with Cloudflare's own browser (Browser Rendering), the same
-  way the collection tracker reads them successfully. Plain datacenter servers (tested from GitHub's
-  servers) get HTTP 403, so a normal VPS or Oracle server isn't used.
+- Cloudflare's browser (Browser Rendering) opens each site at its tiny `robots.txt`, then reads the
+  sites' own small data addresses from inside that tab, as their pages do: BookMyShow's theatre
+  showtimes (about 14 KB per theatre and date) and District's cinema sessions for Sai Chitra (about
+  7 KB). A run takes about 2–4 seconds of browser time. Plain requests from Cloudflare or other
+  datacenter servers get HTTP 403 from both sites, so the browser is needed.
+- Verification pages and 403/429 pause the checks with back-off; they're never bypassed.
 - Telegram messages to @MPLAlertsbot arrive by webhook, so replies are instant.
-- The Alerts tab (`/Madanapalle/Alerts`) still reads the `alerts-data` branch, which the Worker updates.
-  `https://mpl-alerts.<your-subdomain>.workers.dev/status` shows the same data live.
+- The Alerts page (`/Madanapalle/Alerts`) reads `https://mpl-alerts.mpl-alerts.workers.dev/status`
+  live, and the `alerts-data` branch as a fallback.
 
-## Cost
+## Schedule and cost (free plan)
 
-Cloudflare's free plan allows 10 browser minutes a day, enough for one city check about every
-15 minutes: set the Actions variable `ALERTS_CITY_WAITING_SECONDS` to `900`. Checking every minute
-needs the Workers Paid plan ($5 a month, 10 browser hours included, then $0.09 an hour): roughly
-$5–8 a month extra while a watched movie is waiting to open, less otherwise.
+`src/schedule.js` keeps everything inside Cloudflare's free 10 browser minutes a day:
+
+- No checks from 12:00 AM to 6:30 AM India time.
+- Checks only while at least one movie is on the watchlist.
+- Each run's browser time is measured, and the rest of the day's plan (500 s) is spread evenly until
+  midnight India time: about every 4–6 minutes with normal runs, never more often than every 2.
+- Adding a movie (or `/check`) checks straight away, from a small reserve kept outside the plan.
+- Cloudflare resets the count at 5:30 AM India time; if it refuses a browser for the day anyway,
+  checks wait for 6:30 AM.
+
+The Alerts page shows how often it's checking and the browser time used today. Checking every
+minute would need the Workers Paid plan ($5 a month, 10 browser hours included).
 
 ## One-time setup
 

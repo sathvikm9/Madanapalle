@@ -79,7 +79,7 @@ export class Publisher {
 // real change or the regular heartbeat publish.
 export function stableKey(snapshot) {
   return JSON.stringify(snapshot, (key, value) =>
-    ["generatedAt", "cityCheckedAt", "lastOkAt", "lastSeenAt", "lastErrorAt"].includes(key) ? undefined : value);
+    ["generatedAt", "cityCheckedAt", "lastOkAt", "lastSeenAt", "lastErrorAt", "schedule"].includes(key) ? undefined : value);
 }
 
 // UTF-8 text to base64, in Node and in Cloudflare Workers alike.

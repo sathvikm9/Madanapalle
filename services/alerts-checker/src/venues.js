@@ -33,3 +33,20 @@ export function districtVenueUrl(venue, isoDate) {
   if (isoDate) url.searchParams.set("fromdate", isoDate);
   return url.toString();
 }
+
+// The small data addresses the sites' own pages use.
+export const bmsVenueDataUrl = (venue, dateCode) =>
+  `https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue?dateCode=${dateCode}&venueCode=${venue.code}&regionCode=${BMS_CITY.regionCode}`;
+export const districtSessionsUrl = (venue, isoDate) =>
+  `https://www.district.in/gw/consumer/movies/v1/cinema/sessions?meta=1&reqData=1&version=3&site_id=1&channel=mweb&child_site_id=1&platform=district&cinemaId=${venue.cinemaId}&date=${isoDate}`;
+
+// District's web page makes up a guest token like this for every visitor who isn't logged in.
+export function districtGuestHeaders() {
+  const pick = (n, chars) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return {
+    accept: "application/json",
+    "x-app-type": "ed_mweb",
+    "x-guest-token": `${Date.now()}_${pick(18, "0123456789")}_${pick(11, "abcdefghijklmnopqrstuvwxyz0123456789")}`,
+    "x-request-id": crypto.randomUUID()
+  };
+}

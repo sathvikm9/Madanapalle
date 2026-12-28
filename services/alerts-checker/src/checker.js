@@ -2,9 +2,9 @@
 // movies on the watchlist, and sends Telegram alerts when their bookings open.
 import { isPaused, recordFailure, recordSuccess } from "./health.js";
 import { HELP, healthLine, listMessage, openingAlert, watchSummary } from "./messages.js";
-import { assertPage, extractInitialState, extractNextData, parseCityMovies, parseDistrictVenue, parseVenuePage } from "./parse.js";
+import { assertPage, extractInitialState, parseBmsVenueData, parseCityMovies, parseDistrictSessions, parseJsonAnswer } from "./parse.js";
 import { parseCommand } from "./telegram.js";
-import { BMS_VENUES, DISTRICT_VENUES, bmsCityMoviesUrl, bmsVenueUrl, districtVenueUrl } from "./venues.js";
+import { BMS_VENUES, DISTRICT_VENUES, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
 import {
   activeWatches, addWatch, applyCityList, applyVenueScan, finishBaseline, logAlert, normalizeState,
   pruneOldOpenings, publicState, stopWatch, waitingWatches
@@ -20,7 +20,10 @@ export const TIMING = Object.freeze({
   districtIdleMs: 30 * MIN,
   dateRefreshMs: 25 * MIN,        // how long a theatre/date page stays fresh within sweeps
   requestGapMs: 2_000,            // pause between two page requests to the same site
-  jitterMs: 10_000
+  jitterMs: 10_000,
+  useCityList: true,              // the theatre data already lists every movie; the city list is optional
+  parallel: 1,                    // theatre requests at once
+  extraDatesPerRun: Infinity      // already-known dates refreshed per sweep (new dates are always read)
 });
 
 export function indiaToday(now = new Date()) {
@@ -42,7 +45,7 @@ export class Checker {
     this.sleep = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.state = normalizeState(null);
     this.due = { city: 0, bms: 0, district: 0 };
-    this.scannedAt = {}; // "SKMD|20270109" -> ms, within this process
+    this.scannedAt = {}; // "SKMD|20270109" -> ms; kept with the state so a restart doesn't reread everything
     this.forceFull = false;
     this.stopping = false;
   }
@@ -50,6 +53,7 @@ export class Checker {
   async init() {
     this.state = normalizeState(await this.store.load());
     this.forceFull = activeWatches(this.state).some((watch) => !watch.baselined);
+    if (this.state.scannedAt && typeof this.state.scannedAt === "object") this.scannedAt = { ...this.state.scannedAt };
     const due = this.state.due;
     if (due && typeof due === "object") this.due = { ...this.due, ...due };
     return this;
@@ -57,6 +61,9 @@ export class Checker {
 
   async save() {
     this.state.due = this.due;
+    const today = indiaToday(this.now()).replaceAll("-", "");
+    for (const key of Object.keys(this.scannedAt)) if (key.split("|")[1] < today) delete this.scannedAt[key];
+    this.state.scannedAt = this.scannedAt;
     await this.store.save(this.state);
   }
 
@@ -77,10 +84,15 @@ export class Checker {
     return extractInitialState(page.html);
   }
 
-  async readDistrict(url) {
-    const page = await this.browser.get("district", url);
-    assertPage(page.status, page.html, "__NEXT_DATA__");
-    return extractNextData(page.html);
+  // The small data addresses the sites' own pages use (about 14 KB and 7 KB).
+  async readBmsVenue(venue, dateCode) {
+    const answer = await this.browser.get("bms", bmsVenueDataUrl(venue, dateCode), { headers: { accept: "application/json" } });
+    return parseBmsVenueData(parseJsonAnswer(answer.status, answer.html), venue.code);
+  }
+
+  async readDistrictVenue(venue, isoDate, headers) {
+    const answer = await this.browser.get("district", districtSessionsUrl(venue, isoDate), { headers });
+    return parseDistrictSessions(parseJsonAnswer(answer.status, answer.html), venue.cinemaId, isoDate);
   }
 
   async guarded(site, work) {
@@ -114,32 +126,52 @@ export class Checker {
     return ok;
   }
 
+  // Reads each theatre's first open date (its answer also lists the open dates), then dates that
+  // newly opened, then a few already-known dates that are due for a refresh, oldest first.
   async sweepVenues(site, venues, force) {
     const events = [];
     const ok = await this.guarded(site, async () => {
-      const today = indiaToday(this.now());
-      for (const venue of venues) {
-        const first = site === "bms"
-          ? parseVenuePage(await this.readBms(bmsVenueUrl(venue, today.replaceAll("-", ""))), venue.code, today.replaceAll("-", ""))
-          : parseDistrictVenue(await this.readDistrict(districtVenueUrl(venue, today)), venue.cinemaId, today);
-        this.markScanned(venue.code, first.dateCode);
-        events.push(...applyVenueScan(this.state, first, this.now()));
-        const dates = first.openDates.map((code) => code.replaceAll("-", "")).filter((code) => code !== first.dateCode).slice(0, 10);
-        for (const dateCode of dates) {
-          if (!force && !this.isStale(venue.code, dateCode)) continue;
-          await this.sleep(this.timing.requestGapMs);
-          const iso = `${dateCode.slice(0, 4)}-${dateCode.slice(4, 6)}-${dateCode.slice(6, 8)}`;
-          const scan = site === "bms"
-            ? parseVenuePage(await this.readBms(bmsVenueUrl(venue, dateCode)), venue.code, dateCode)
-            : parseDistrictVenue(await this.readDistrict(districtVenueUrl(venue, iso)), venue.cinemaId, iso);
-          this.markScanned(venue.code, scan.dateCode);
-          events.push(...applyVenueScan(this.state, scan, this.now()));
+      const today = indiaToday(this.now()).replaceAll("-", "");
+      const headers = site === "district" ? districtGuestHeaders() : null;
+      const read = (venue, dateCode) => (site === "bms"
+        ? this.readBmsVenue(venue, dateCode)
+        : this.readDistrictVenue(venue, `${dateCode.slice(0, 4)}-${dateCode.slice(4, 6)}-${dateCode.slice(6, 8)}`, headers));
+      const apply = (venue, scan) => {
+        if (!scan.dateCode) return;
+        this.markScanned(venue.code, scan.dateCode);
+        events.push(...applyVenueScan(this.state, scan, this.now()));
+      };
+      const firsts = await this.inBatches(venues, (venue) => read(venue, today));
+      const extras = [];
+      const refresh = [];
+      venues.forEach((venue, index) => {
+        const first = firsts[index];
+        apply(venue, first);
+        const known = this.state.openDates?.[venue.code] || [];
+        for (const dateCode of first.openDates.map((code) => code.replaceAll("-", "")).filter((code) => code !== first.dateCode).slice(0, 10)) {
+          if (force || !known.includes(dateCode)) extras.push({ venue, dateCode });
+          else if (this.isStale(venue.code, dateCode)) refresh.push({ venue, dateCode, at: this.scannedAt[`${venue.code}|${dateCode}`] || 0 });
         }
-        await this.sleep(this.timing.requestGapMs);
-      }
+        (this.state.openDates ||= {})[venue.code] = first.openDates.map((code) => code.replaceAll("-", ""));
+      });
+      refresh.sort((a, b) => a.at - b.at);
+      extras.push(...refresh.slice(0, this.timing.extraDatesPerRun));
+      const scans = await this.inBatches(extras, ({ venue, dateCode }) => read(venue, dateCode));
+      extras.forEach(({ venue }, index) => apply(venue, scans[index]));
     });
     await this.sendOpenings(events);
     return ok;
+  }
+
+  // Requests `parallel` at a time, with the polite gap between rounds.
+  async inBatches(items, fn) {
+    const results = [];
+    const size = Math.max(1, this.timing.parallel || 1);
+    for (let start = 0; start < items.length; start += size) {
+      if (start) await this.sleep(this.timing.requestGapMs);
+      results.push(...await Promise.all(items.slice(start, start + size).map(fn)));
+    }
+    return results;
   }
 
   markScanned(venueCode, dateCode) { this.scannedAt[`${venueCode}|${dateCode}`] = this.now().getTime(); }
@@ -176,7 +208,7 @@ export class Checker {
       await this.publish();
       return;
     }
-    if (now >= this.due.city || force) {
+    if (this.timing.useCityList && (now >= this.due.city || force)) {
       await this.checkCity();
       this.due.city = now + this.jitter(waiting ? this.timing.cityWaitingMs : this.timing.cityIdleMs);
     }

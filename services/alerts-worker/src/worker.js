@@ -9,6 +9,7 @@ import { Publisher } from "../../alerts-checker/src/publish.js";
 import { Telegram } from "../../alerts-checker/src/telegram.js";
 import { bearer, handleApi } from "../../alerts-checker/src/api.js";
 import { Blocked } from "../../alerts-checker/src/parse.js";
+import { planRun, recordRun } from "./schedule.js";
 
 const list = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
 // The Alerts page (GitHub Pages) may call the API from the browser; other sites may only read /status.
@@ -28,53 +29,88 @@ const json = (body, status = 200, request = null) => new Response(JSON.stringify
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(request) }
 });
 
-// Opens Cloudflare's browser only when a check needs a page, and closes it after each run,
-// because browser time is billed while it's open. Each site is opened once per run; further pages
-// are fetched from inside that open tab (same site), which is lighter than loading each page and
-// doesn't depend on navigation responses, which the browser sometimes reports without a status.
+// Opens Cloudflare's browser only when a check needs it and closes it after each run, because
+// browser time is counted while it's open (the free plan allows 10 minutes a day). Each site is
+// opened at its tiny robots.txt file, then the sites' own small data addresses are fetched from
+// inside that tab, the same way their pages do: about a second per site instead of a full page.
 const ORIGINS = {
-  bms: "https://in.bookmyshow.com/explore/home/madanapalle",
-  district: "https://www.district.in/movies/"
+  bms: "https://in.bookmyshow.com/robots.txt",
+  district: "https://www.district.in/robots.txt"
 };
 
-class CloudflareBrowser {
-  constructor(binding) { this.binding = binding; this.browser = null; this.pages = {}; }
+// Cloudflare refuses new browsers for the rest of the UTC day once the daily browser time is used.
+export class OutOfBrowserTime extends Error {}
 
-  async page(site) {
-    if (!this.browser) this.browser = await puppeteer.launch(this.binding);
+class CloudflareBrowser {
+  constructor(binding) { this.binding = binding; this.browser = null; this.pages = {}; this.openedAt = 0; this.usedMs = 0; this.sessions = 0; }
+
+  async launch() {
+    try {
+      this.browser = await puppeteer.launch(this.binding);
+    } catch (error) {
+      if (/429|time limit|limit exceeded/i.test(String(error?.message || error))) {
+        this.outOfTime = true;
+        throw new OutOfBrowserTime(String(error?.message || error));
+      }
+      throw error;
+    }
+    this.openedAt = Date.now();
+    this.sessions += 1;
+  }
+
+  page(site) {
+    // Both sites can be opened at the same time; the promise is shared.
     if (!this.pages[site]) {
-      const page = await this.browser.newPage();
-      await page.setRequestInterception(true);
-      page.on("request", (request) => (["image", "media", "font", "stylesheet"].includes(request.resourceType()) ? request.abort() : request.continue()));
-      const response = await page.goto(ORIGINS[site], { waitUntil: "domcontentloaded", timeout: 30_000 });
-      const status = response?.status() ?? 0;
-      if (status === 403 || status === 429) throw new Blocked(`HTTP ${status} opening ${site}`, status);
-      this.pages[site] = page;
+      this.pages[site] = (async () => {
+        if (!this.browser) await (this.launching ||= this.launch().finally(() => { this.launching = null; }));
+        const page = await this.browser.newPage();
+        await page.setRequestInterception(true);
+        page.on("request", (request) => (["image", "media", "font", "stylesheet", "script"].includes(request.resourceType()) ? request.abort() : request.continue()));
+        const response = await page.goto(ORIGINS[site], { waitUntil: "domcontentloaded", timeout: 30_000 });
+        const status = response?.status() ?? 0;
+        if (status === 403 || status === 429) throw new Blocked(`HTTP ${status} opening ${site}`, status);
+        return page;
+      })();
+      this.pages[site].catch(() => { delete this.pages[site]; });
     }
     return this.pages[site];
   }
 
-  async get(site, url) {
+  async get(site, url, { headers = {} } = {}) {
     const page = await this.page(site);
-    return page.evaluate(async (target) => {
+    return page.evaluate(async ({ target, extra }) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 25_000);
       try {
         const address = new URL(target);
         const sameSite = address.hostname.replace(/^www\./, "") === location.hostname.replace(/^www\./, "");
-        const response = await fetch(sameSite ? address.pathname + address.search : target, { credentials: "include", signal: controller.signal, headers: { accept: "text/html" } });
+        const response = await fetch(sameSite ? address.pathname + address.search : target, { credentials: "include", signal: controller.signal, headers: { accept: "text/html", ...extra } });
         return { status: response.status, url: response.url, html: await response.text() };
       } finally {
         clearTimeout(timer);
       }
-    }, url);
+    }, { target: url, extra: headers });
   }
+
+  // Opens both sites together, so a run's browser time is mostly one wait, not two.
+  async warm(sites) { await Promise.allSettled(sites.map((site) => this.page(site))); }
 
   async close() {
     const browser = this.browser;
     this.browser = null;
     this.pages = {};
-    if (browser) await browser.close().catch(() => {});
+    if (browser) {
+      await browser.close().catch(() => {});
+      this.usedMs += Date.now() - this.openedAt;
+    }
+  }
+
+  // Browser time used since the last call, with a small margin per session for Cloudflare's own count.
+  takeUsage() {
+    const used = this.usedMs + this.sessions * 400;
+    this.usedMs = 0;
+    this.sessions = 0;
+    return used;
   }
 }
 
@@ -85,83 +121,65 @@ export class AlertsChecker extends DurableObject {
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const storage = ctx.storage;
       const seconds = Number(env.CITY_WAITING_SECONDS || 60);
-      // Cloudflare's free plan allows 10 browser minutes a day: a slow city check also slows the rest.
-      const free = seconds >= 600;
-      const minutes = (value) => value * 60_000;
       this.browser = new CloudflareBrowser(env.BROWSER);
+      const warm = this.browser.warm.bind(this.browser);
       this.checker = await new Checker({
         browser: this.browser,
         telegram: new Telegram({ token: env.TELEGRAM_BOT_TOKEN, alertChatIds: list(env.TELEGRAM_ALERT_CHAT_IDS), allowedChatIds: list(env.TELEGRAM_ALLOWED_CHAT_IDS) }),
         publisher: new Publisher({ token: env.GITHUB_TOKEN, repo: env.ALERTS_REPO || "sathvikm9/Madanapalle", branch: env.ALERTS_BRANCH || "alerts-data" }),
         store: { load: () => storage.get("state"), save: (state) => storage.put("state", state) },
         heartbeatHour: Number(env.HEARTBEAT_HOUR_IST || 9),
-        // The cron fires once a minute, so no random spread on the city check.
+        // How often a run happens is decided by the browser-time plan (schedule.js), so every run
+        // reads both sites. The theatre data already lists every movie, so the heavy city page is skipped.
         timing: {
           ...TIMING,
+          useCityList: false,
           cityWaitingMs: Math.max(55, seconds - 5) * 1000,
-          cityIdleMs: Math.max(minutes(15), (seconds - 5) * 1000),
-          districtActiveMs: free ? minutes(60) : minutes(5),
-          bmsSweepMatchedMs: free ? minutes(180) : minutes(10),
-          bmsSweepWaitingMs: free ? minutes(180) : minutes(30),
+          cityIdleMs: Math.max(15 * 60_000, (seconds - 5) * 1000),
+          districtActiveMs: 0,
+          bmsSweepMatchedMs: 0,
+          bmsSweepWaitingMs: 0,
+          dateRefreshMs: 20 * 60_000,
+          extraDatesPerRun: 3,
+          parallel: 5,
+          requestGapMs: 150,
           jitterMs: 0
         }
       }).init();
+      this.warm = warm;
     });
   }
 
-  // One-time test of the lighter ways to check (kept at /probe): District's and BookMyShow's small
-  // data addresses with plain requests, and BookMyShow's data inside a lightly opened browser tab.
-  async probePlainFetch() {
-    if (await this.ctx.storage.get("probe2")) return;
-    const istDate = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-    const rnd = (n, chars) => Array.from({ length: n }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
-    const summarize = async (response, started) => {
-      const text = await response.text();
-      return { status: response.status, ms: Date.now() - started, kb: Math.round(text.length / 1024), shows: (text.match(/"(?:showTimeText|ShowTime)"/g) || []).length };
-    };
-    const result = { at: new Date().toISOString() };
-    try {
-      const started = Date.now();
-      const token = `${Date.now()}_${rnd(18, "0123456789")}_${rnd(11, "abcdefghijklmnopqrstuvwxyz0123456789")}`;
-      result.districtData = await summarize(await fetch(`https://www.district.in/gw/consumer/movies/v1/cinema/sessions?meta=1&reqData=1&version=3&site_id=1&channel=mweb&child_site_id=1&platform=district&cinemaId=4903&date=${istDate}`, {
-        headers: { accept: "application/json", "x-guest-token": token, "x-app-type": "ed_mweb", "x-request-id": crypto.randomUUID() }
-      }), started);
-    } catch (error) { result.districtData = { error: String(error?.message || error).slice(0, 200) }; }
-    const byVenue = `https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue?dateCode=${istDate.replaceAll("-", "")}&venueCode=ASRM&regionCode=MDNP`;
-    try {
-      const started = Date.now();
-      result.bmsDataPlain = await summarize(await fetch(byVenue, { headers: { accept: "application/json" } }), started);
-    } catch (error) { result.bmsDataPlain = { error: String(error?.message || error).slice(0, 200) }; }
-    let browser;
-    try {
-      const started = Date.now();
-      browser = await puppeteer.launch(this.env.BROWSER);
-      const launched = Date.now();
-      const page = await browser.newPage();
-      const opened = await page.goto("https://in.bookmyshow.com/robots.txt", { waitUntil: "domcontentloaded", timeout: 30_000 });
-      const openedAt = Date.now();
-      const data = await page.evaluate(async (path) => {
-        const response = await fetch(path, { headers: { accept: "application/json" } });
-        const text = await response.text();
-        return { status: response.status, kb: Math.round(text.length / 1024), shows: (text.match(/"ShowTime"/g) || []).length };
-      }, new URL(byVenue).pathname + new URL(byVenue).search);
-      result.bmsDataInBrowser = { ...data, openStatus: opened?.status() ?? 0, launchMs: launched - started, openMs: openedAt - launched, totalMs: Date.now() - started };
-    } catch (error) {
-      result.bmsDataInBrowser = { error: String(error?.message || error).slice(0, 200) };
-    } finally {
-      if (browser) await browser.close().catch(() => {});
-    }
-    await this.ctx.storage.put("probe2", result);
-  }
-
-  // One run at a time; a cron that fires while a run is still going is skipped.
-  async runOnce() {
+  // One run at a time; a cron that fires while a run is still going is skipped. Scheduled runs
+  // follow the plan: none 12:00–6:30 AM India time, and spread to fit the free daily browser time.
+  async runOnce({ scheduled = false } = {}) {
     await this.ready;
-    await this.probePlainFetch().catch((error) => console.error("probe failed", error));
     if (this.running) return "busy";
+    const checker = this.checker;
+    const now = new Date();
+    const plan = planRun(checker.state.schedule, now, { wanted: Boolean(checker.state.pendingFull) });
+    checker.state.schedule = plan.schedule;
+    if (!plan.run) {
+      if (scheduled) await checker.save();
+      return plan.reason;
+    }
     this.running = (async () => {
-      try { await this.checker.tick(); }
-      finally { await this.browser.close(); this.running = null; }
+      let outOfTime = false;
+      try {
+        if (activeCount(checker.state)) await this.warm(["bms", "district"]);
+        await checker.tick();
+      } catch (error) {
+        if (!(error instanceof OutOfBrowserTime)) throw error;
+        outOfTime = true;
+      } finally {
+        await this.browser.close();
+        // A launch refused for the day usually surfaces inside a check, as that check's error.
+        outOfTime ||= Boolean(this.browser.outOfTime);
+        this.browser.outOfTime = false;
+        checker.state.schedule = recordRun(checker.state.schedule, new Date(), this.browser.takeUsage(), { outOfTime });
+        await checker.save();
+        this.running = null;
+      }
     })();
     await this.running;
     return "ok";
@@ -170,8 +188,7 @@ export class AlertsChecker extends DurableObject {
   async fetch(request) {
     await this.ready;
     const url = new URL(request.url);
-    if (url.pathname === "/tick") return json({ result: await this.runOnce() });
-    if (url.pathname === "/probe") return json((await this.ctx.storage.get("probe2")) || { pending: true });
+    if (url.pathname === "/tick") return json({ result: await this.runOnce({ scheduled: true }) });
     if (url.pathname === "/telegram") {
       const update = await request.json().catch(() => null);
       if (update?.message) await this.checker.handleMessage(update.message);
@@ -192,6 +209,8 @@ export class AlertsChecker extends DurableObject {
   }
 }
 
+const activeCount = (state) => (state.watches || []).filter((watch) => watch.active).length;
+
 function checker(env) {
   return env.CHECKER.get(env.CHECKER.idFromName("madanapalle"));
 }
@@ -208,10 +227,6 @@ export default {
     }
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request) });
     if (request.method === "GET" && url.pathname === "/") return new Response("Madanapalle booking alerts are running. Status: /status\n");
-    if (request.method === "GET" && url.pathname === "/probe") {
-      const response = await checker(env).fetch("https://checker/probe");
-      return new Response(response.body, { status: response.status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(request) } });
-    }
     if (url.pathname === "/status" || url.pathname.startsWith("/api/")) {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "not_allowed" }, 405, request);
       const response = await checker(env).fetch(`https://checker${url.pathname}`, {

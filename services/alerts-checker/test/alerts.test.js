@@ -7,7 +7,7 @@ import { base64 } from "../src/publish.js";
 import { recordFailure, recordSuccess, BROKEN_AFTER } from "../src/health.js";
 import { titleMatches } from "../src/match.js";
 import { openingAlert } from "../src/messages.js";
-import { Blocked, PageError, assertPage, extractInitialState, parseCityMovies, parseDistrictVenue, parseVenuePage } from "../src/parse.js";
+import { Blocked, PageError, assertPage, extractInitialState, parseBmsVenueData, parseCityMovies, parseDistrictSessions, parseDistrictVenue, parseJsonAnswer, parseVenuePage } from "../src/parse.js";
 import { stableKey } from "../src/publish.js";
 import { parseCommand } from "../src/telegram.js";
 import { addWatch, applyCityList, applyVenueScan, emptyState, finishBaseline, publicState, stopWatch } from "../src/watch.js";
@@ -135,20 +135,20 @@ test("the public status hides chat IDs and ignores timestamp-only changes", () =
 
 test("checker end to end with a fake browser: quiet baseline, then one alert when a theatre opens", async () => {
   const city = fixture("bms-city.json");
-  let venueState = fixture("bms-venue-SKMD-20261229.json");
-  const district = fixture("district-SCM-2026-12-29.json");
-  const html = (obj, nextData) => nextData
-    ? `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(obj)}</script>`
-    : `<script>window.__INITIAL_STATE__ = ${JSON.stringify(obj)};</script>`;
-  const emptyVenue = (code) => ({ venueShowtimesFunctionalApi: { queries: { [`getShowtimesByVenue-${code}-20261229`]: { status: "fulfilled", data: { showDatesArray: [], showDetailsTransformed: { Event: [] } } } } } });
+  const skmd = fixture("bms-data-SKMD-20261229.json");
+  const district = fixture("district-data-SCM-2026-12-29.json");
+  const html = (obj) => `<script>window.__INITIAL_STATE__ = ${JSON.stringify(obj)};</script>`;
+  const emptyVenue = { ShowDatesArray: [], ShowDetails: [{ Date: "20261229", Event: [] }] };
   const requests = [];
+  let raviKing = null;
   const browser = {
-    async get(site, url) {
-      requests.push(url);
-      if (site === "district") return { status: 200, html: html(district, true) };
+    async get(site, url, options = {}) {
+      requests.push({ url, headers: options.headers || {} });
+      if (site === "district") return { status: 200, html: JSON.stringify(district) };
       if (url.includes("/explore/movies-")) return { status: 200, html: html(city) };
-      const code = url.match(/buytickets\/([A-Z]+)\//)[1];
-      return { status: 200, html: html(code === "SKMD" ? venueState : emptyVenue(code)) };
+      const code = url.match(/venueCode=([A-Z]+)/)[1];
+      if (code === "RTDM" && raviKing) return { status: 200, html: JSON.stringify(raviKing) };
+      return { status: 200, html: JSON.stringify(code === "SKMD" ? skmd : emptyVenue) };
     },
     async close() {}
   };
@@ -162,12 +162,12 @@ test("checker end to end with a fake browser: quiet baseline, then one alert whe
   await checker.tick();
   assert.equal(sent.filter((m) => m.chat === "alerts").length, 0, "no alert for what was already open");
   assert.match(sent.find((m) => String(m.chat) === "42" && /open now/.test(m.text)).text, /📍 Sri Krishna: Tue 29 Dec/);
+  assert.ok(requests.some((r) => r.url.includes("/api/v3/mobile/showtimes/byvenue?dateCode=20261229&venueCode=ASRM")), "BookMyShow theatres read from the small data address");
+  const districtCall = requests.find((r) => r.url.includes("/gw/consumer/movies/v1/cinema/sessions") && r.url.includes("cinemaId=4903"));
+  assert.ok(districtCall && /^\d{13}_\d{18}_[a-z0-9]{11}$/.test(districtCall.headers["x-guest-token"]), "District read with a guest token like its web page's");
 
   // Ravi adds King on 29 Dec; the next theatre sweep alerts once.
-  venueState = fixture("bms-venue-SKMD-20261229.json");
-  const raviKing = JSON.parse(JSON.stringify(venueState).replaceAll("SKMD", "RTDM").replaceAll("Sree Krishna A/C", "Ravi Screen"));
-  const original = browser.get;
-  browser.get = async (site, url) => (url.includes("/RTDM/") ? { status: 200, html: html(raviKing) } : original(site, url));
+  raviKing = JSON.parse(JSON.stringify(skmd).replaceAll("Sree Krishna A/C", "Ravi Screen"));
   now = new Date(now.getTime() + 11 * 60_000);
   await checker.tick();
   const alerts = sent.filter((m) => m.chat === "alerts");
@@ -176,7 +176,20 @@ test("checker end to end with a fake browser: quiet baseline, then one alert whe
   now = new Date(now.getTime() + 11 * 60_000);
   await checker.tick();
   assert.equal(sent.filter((m) => m.chat === "alerts").length, 1, "the same opening never alerts twice");
-  assert.ok(requests.some((url) => url.includes("district.in")));
+});
+
+test("reads the sites' small data: BookMyShow theatre data and District cinema data", () => {
+  const bms = parseBmsVenueData(fixture("bms-data-SKMD-20261229.json"), "SKMD");
+  assert.equal(bms.date, "2026-12-29");
+  assert.deepEqual(bms.openDates, ["20261229", "20261230", "20261231"]);
+  assert.equal(bms.movies[0].versions[0].shows.length, 4);
+  assert.deepEqual(parseBmsVenueData({ ShowDatesArray: [], ShowDetails: [] }, "SKMD").movies, [], "a theatre with nothing open");
+  const sc = parseDistrictSessions(fixture("district-data-SCM-2026-12-29.json"), 4903, "2026-12-29");
+  assert.deepEqual(sc.openDates, ["2026-12-29", "2026-12-30", "2026-12-31"]);
+  assert.equal(sc.movies[0].title, "Avengers: Doomsday");
+  assert.throws(() => parseJsonAnswer(403, ""), Blocked);
+  assert.throws(() => parseJsonAnswer(200, "<html><title>Just a moment...</title>"), Blocked);
+  assert.throws(() => parseJsonAnswer(200, "<html>oops</html>"), PageError);
 });
 
 test("base64 for GitHub keeps Telugu and emoji intact", () => {
@@ -288,4 +301,47 @@ test("a failed first check retries after a pause, not every minute", async () =>
   now = new Date(now.getTime() + 5 * 60_000);
   await checker.tick();
   assert.ok(calls > afterFirst, "retries after the pause");
+});
+
+test("light sweeps: theatres read together, new dates always, only a few known dates refreshed per run", async () => {
+  const skmd = fixture("bms-data-SKMD-20261229.json");
+  const days = (codes) => codes.map((code) => ({ DateCode: code, isDisabled: false }));
+  const answer = (dateCode, dates) => ({ ...skmd, ShowDatesArray: days(dates), ShowDetails: [{ ...skmd.ShowDetails[0], Date: dateCode }] });
+  let dates = ["20261229", "20261230", "20261231"];
+  const reads = [];
+  let inFlight = 0;
+  let most = 0;
+  const browser = {
+    async get(site, url) {
+      inFlight += 1; most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight -= 1;
+      if (site === "district") return { status: 200, html: JSON.stringify(fixture("district-data-SCM-2026-12-29.json")) };
+      const dateCode = url.match(/dateCode=(\d+)/)[1];
+      reads.push(`${url.match(/venueCode=([A-Z]+)/)[1]}|${dateCode}`);
+      return { status: 200, html: JSON.stringify(answer(dateCode, dates)) };
+    },
+    async close() {}
+  };
+  const telegram = { enabled: true, isAllowed: () => true, send: async () => true, broadcast: async () => 1 };
+  let now = new Date("2026-12-29T05:00:00Z");
+  const checker = new Checker({
+    browser, telegram, publisher: { publish: async () => false }, store: memoryStore(), clock: () => now, sleep: async () => {},
+    timing: { ...TIMING, useCityList: false, parallel: 5, extraDatesPerRun: 1, bmsSweepMatchedMs: 0, bmsSweepWaitingMs: 0, districtActiveMs: 0, dateRefreshMs: 60_000 },
+    log: { info() {}, warn() {}, error() {} }
+  });
+  await checker.init();
+  await checker.handleMessage({ chat: { id: 42 }, text: "King" });
+  await checker.tick();
+  assert.equal(reads.length, 15, "first check reads every open date (5 theatres × 3)");
+  assert.ok(most >= 5, "theatres are read together");
+  assert.ok(!reads.some((r) => r.includes("explore")), "no city page");
+
+  reads.length = 0;
+  now = new Date(now.getTime() + 2 * 60_000);
+  dates = ["20261229", "20261230", "20261231", "20270101"];
+  await checker.tick();
+  const extra = reads.filter((r) => !r.endsWith("|20261229"));
+  assert.equal(extra.filter((r) => r.endsWith("|20270101")).length, 5, "a newly opened date is read at every theatre");
+  assert.equal(extra.length - 5, 1, "plus only one already-known date due for a refresh");
 });

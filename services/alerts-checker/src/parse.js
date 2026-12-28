@@ -87,6 +87,40 @@ export function parseCityMovies(state) {
 
 const dateCodeToIso = (code) => `${code.slice(0, 4)}-${code.slice(4, 6)}-${code.slice(6, 8)}`;
 
+// Turns BookMyShow's theatre listing (one date) into { openDates, movies }.
+function bmsListing(venueCode, dateCode, dates, events) {
+  const openDates = [...new Set((dates || [])
+    .filter((entry) => entry && entry.isDisabled === false && /^\d{8}$/.test(String(entry.DateCode)))
+    .map((entry) => String(entry.DateCode)))].sort();
+  const movies = [];
+  for (const event of events || []) {
+    const versions = (event.ChildEvents || []).map((child) => ({
+      code: String(child.EventCode || ""),
+      language: String(child.EventLanguage || ""),
+      format: String(child.EventDimension || ""),
+      shows: (child.ShowTimes || [])
+        .filter((show) => String(show.ShowDateCode || dateCode) === dateCode)
+        .map((show) => ({ time: String(show.ShowTime || "").trim(), screen: String(show.ScreenName || "").trim(), sessionId: String(show.SessionId || "") }))
+        .filter((show) => show.time)
+    })).filter((version) => version.code && version.shows.length);
+    if (versions.length) movies.push({ title: String(event.EventTitle || "").trim(), code: String(event.EventCode || ""), versions });
+  }
+  return { venueCode, dateCode, date: dateCodeToIso(dateCode), openDates, movies };
+}
+
+// BookMyShow's small theatre data (api/v3/mobile/showtimes/byvenue): the same listing as the
+// theatre page, about 14 KB. It answers a closed date with the nearest open one; Date says which.
+export function parseBmsVenueData(data, venueCode) {
+  if (!data || typeof data !== "object" || !("ShowDatesArray" in data || "ShowDetails" in data)) throw new PageError("BookMyShow theatre data has an unexpected shape");
+  const details = Array.isArray(data.ShowDetails) ? data.ShowDetails[0] : data.ShowDetails;
+  const dateCode = String(details?.Date || "");
+  if (!/^\d{8}$/.test(dateCode)) {
+    // No shows on any date: a theatre with nothing open.
+    return { venueCode, dateCode: "", date: "", openDates: [], movies: [] };
+  }
+  return bmsListing(venueCode, dateCode, data.ShowDatesArray, details?.Event);
+}
+
 // A theatre page: its open dates and, for the requested date, every movie with its language
 // and format versions and shows.
 export function parseVenuePage(state, venueCode, dateCode) {
@@ -101,28 +135,9 @@ export function parseVenuePage(state, venueCode, dateCode) {
   if (!/^\d{8}$/.test(dateCode)) throw new PageError("theatre showtimes date missing");
   if (query.status && query.status !== "fulfilled") throw new PageError(`theatre showtimes query is ${query.status}`);
   const data = query.data || {};
-  const openDates = new Set();
-  for (const node of walk(data)) {
-    if (typeof node.DateCode === "string" && /^\d{8}$/.test(node.DateCode) && node.isDisabled === false) openDates.add(node.DateCode);
-  }
-  const movies = [];
-  for (const event of data?.showDetailsTransformed?.Event || []) {
-    const versions = (event.ChildEvents || []).map((child) => ({
-      code: String(child.EventCode || ""),
-      language: String(child.EventLanguage || ""),
-      format: String(child.EventDimension || ""),
-      shows: (child.ShowTimes || [])
-        .filter((show) => String(show.ShowDateCode || dateCode) === dateCode)
-        .map((show) => ({
-          time: String(show.ShowTime || "").trim(),
-          screen: String(show.ScreenName || "").trim(),
-          sessionId: String(show.SessionId || "")
-        }))
-        .filter((show) => show.time)
-    })).filter((version) => version.code && version.shows.length);
-    if (versions.length) movies.push({ title: String(event.EventTitle || "").trim(), code: String(event.EventCode || ""), versions });
-  }
-  return { venueCode, dateCode, date: dateCodeToIso(dateCode), openDates: [...openDates].sort(), movies };
+  const dates = [];
+  for (const node of walk(data)) if (typeof node.DateCode === "string" && "isDisabled" in node) dates.push(node);
+  return bmsListing(venueCode, dateCode, dates, data?.showDetailsTransformed?.Event);
 }
 
 // Sai Chitra on District: open dates and, for the requested date, the movies and shows.
@@ -164,4 +179,20 @@ export function parseDistrictVenue(nextData, cinemaId, isoDate) {
     }
   }
   return { venueCode: "SCM", date: isoDate, dateCode: isoDate.replaceAll("-", ""), openDates: [...openDates].sort(), movies: [...byMovie.values()] };
+}
+
+// District's small cinema data (gw/consumer/movies/v1/cinema/sessions), about 7 KB.
+export function parseDistrictSessions(data, cinemaId, isoDate) {
+  if (!data || typeof data !== "object" || !data.meta) throw new PageError("District cinema data has an unexpected shape");
+  return parseDistrictVenue({ props: { pageProps: { initialState: { movies: { cinemaSessions: { [`${cinemaId}${isoDate}`]: data } } } } } }, cinemaId, isoDate);
+}
+
+// Small data answers are JSON; a verification page or 403/429 means blocked.
+export function parseJsonAnswer(status, text) {
+  if (status === 403 || status === 429) throw new Blocked(`HTTP ${status}`, status);
+  const body = String(text || "");
+  if (/^\s*</.test(body) && CHALLENGE.test(body.slice(0, 50_000))) throw new Blocked("verification page", status);
+  if (status !== 200) throw new PageError(`HTTP ${status}`, "http_error");
+  try { return JSON.parse(body); }
+  catch { throw new PageError("answer is not JSON"); }
 }

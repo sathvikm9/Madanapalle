@@ -3,9 +3,10 @@
 // No fingerprint tricks, no proxies, no CAPTCHA solving: a verification page stops the check.
 import { Blocked } from "./parse.js";
 
+// A tiny file on each site, so the tab belongs to that site without loading a heavy page.
 const ORIGINS = {
-  bms: "https://in.bookmyshow.com/explore/home/madanapalle",
-  district: "https://www.district.in/movies/"
+  bms: "https://in.bookmyshow.com/robots.txt",
+  district: "https://www.district.in/robots.txt"
 };
 const REWARM_MS = 6 * 60 * 60_000;
 
@@ -55,22 +56,22 @@ export class Browser {
   }
 
   // Fetches a same-site page from inside the open tab and returns its status and HTML.
-  async get(site, url) {
+  async get(site, url, { headers = {} } = {}) {
     const page = await this.page(site);
     try {
-      return await page.evaluate(async (target) => {
+      return await page.evaluate(async ({ target, extra }) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 30_000);
         try {
           // Ask for the page relative to the open tab, so www.district.in and district.in count as one site.
           const url = new URL(target);
           const sameSite = url.hostname.replace(/^www\./, "") === location.hostname.replace(/^www\./, "");
-          const response = await fetch(sameSite ? url.pathname + url.search : target, { credentials: "include", signal: controller.signal, headers: { accept: "text/html" } });
+          const response = await fetch(sameSite ? url.pathname + url.search : target, { credentials: "include", signal: controller.signal, headers: { accept: "text/html", ...extra } });
           return { status: response.status, url: response.url, html: await response.text() };
         } finally {
           clearTimeout(timer);
         }
-      }, url);
+      }, { target: url, extra: headers });
     } catch (error) {
       this.warmedAt[site] = 0; // re-open the site before the next check
       throw error;

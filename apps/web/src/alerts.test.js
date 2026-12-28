@@ -43,3 +43,13 @@ test("owner-key actions send the key and report the service's message on failure
   const wrong = async () => new Response(JSON.stringify({ message: "That owner key isn't right." }), { status: 401 });
   await assert.rejects(addMovie("bad", "Peddi", wrong), (error) => error.status === 401 && /owner key/.test(error.message));
 });
+
+test("describes the check plan: rest hours, how often, and the day's free browser time", async () => {
+  const { describeSchedule } = await import("./alerts.js");
+  const at = (text) => Date.parse(`${text}+05:30`);
+  assert.equal(describeSchedule(null), null);
+  assert.match(describeSchedule({ usedMs: 0 }, at("2026-12-29T02:00:00")).text, /Resting until 6:30 AM/);
+  const day = describeSchedule({ usedMs: 150_000, gapMinutes: 5.3 }, at("2026-12-29T14:00:00"));
+  assert.equal(day.text, "Checking every 5.5 min or so, until midnight India time. Free browser time used today: 2.5 of 10 min.");
+  assert.match(describeSchedule({ usedMs: 570_000, reason: "daily_browser_time_used" }, at("2026-12-29T22:00:00")).text, /used up, so checks start again at 6:30 AM/);
+});

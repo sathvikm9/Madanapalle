@@ -238,6 +238,7 @@ export function publicState(state, now = new Date()) {
     cityCheckedAt: state.cityCheckedAt,
     cityMovies: state.cityMovies,
     health: state.health,
+    schedule: state.schedule || null,
     watches: state.watches
       .filter((watch) => watch.active || (watch.stoppedAt && Date.parse(watch.stoppedAt) > now.getTime() - 7 * 864e5))
       .map((watch) => ({

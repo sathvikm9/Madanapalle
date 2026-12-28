@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
       - run: npm ci
-      - run: cd ../alerts-checker && node --test test/*.test.js
+      - run: cd ../alerts-checker && node --test test/*.test.js ../alerts-worker/test/*.test.js
       - name: Deploy the Worker
         id: deploy
         run: |
