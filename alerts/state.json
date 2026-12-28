@@ -1,7 +1,7 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:04:26.431Z",
- "cityCheckedAt": "2026-12-28T22:04:09.852Z",
+ "generatedAt": "2026-12-28T22:04:46.813Z",
+ "cityCheckedAt": "2026-12-28T22:04:33.425Z",
  "cityMovies": [
   {
    "code": "ET00519984",
@@ -22,16 +22,16 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:04:09.852Z",
+   "lastOkAt": "2026-12-28T22:04:33.425Z",
    "failures": 1,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
    "lastError": "HTTP 0",
-   "lastErrorAt": "2026-12-28T22:04:15.458Z"
+   "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-28T22:04:26.431Z",
+   "lastOkAt": "2026-12-28T22:04:46.813Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -45,13 +45,13 @@
    "id": 1,
    "name": "Reality",
    "aliases": [],
-   "active": true,
+   "active": false,
    "baselined": false,
    "confirmed": [],
    "pending": [],
    "rejectedCount": 0,
    "addedAt": "2026-12-28T22:03:20.119Z",
-   "stoppedAt": null,
+   "stoppedAt": "2026-12-28T22:04:43.075Z",
    "matchedTitle": "Reality",
    "openings": []
   }
