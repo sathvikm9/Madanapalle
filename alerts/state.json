@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-28T22:56:15.306Z",
+ "generatedAt": "2026-12-29T01:00:19.495Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-28T22:40:24.942Z",
+   "lastOkAt": "2026-12-29T01:00:18.419Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-28T22:40:33.629Z",
+   "lastOkAt": "2026-12-29T01:00:19.495Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -40,11 +40,26 @@
    "lastErrorAt": "2026-12-28T22:04:00.467Z"
   }
  },
+ "schedule": {
+  "day": "2026-12-29",
+  "usedMs": 0,
+  "runs": 0,
+  "outOfTime": false,
+  "avgRunMs": 4000,
+  "lastRunAt": null,
+  "quiet": false,
+  "gapMinutes": 8.4,
+  "nextAt": "2026-12-29T01:00:15.303Z",
+  "reason": null
+ },
  "watches": [
   {
    "id": 1,
    "name": "Reality",
    "aliases": [],
+   "releaseDate": null,
+   "keepWatching": true,
+   "anyMovie": false,
    "active": false,
    "baselined": false,
    "confirmed": [],
@@ -59,6 +74,9 @@
    "id": 2,
    "name": "Reality",
    "aliases": [],
+   "releaseDate": null,
+   "keepWatching": true,
+   "anyMovie": false,
    "active": false,
    "baselined": true,
    "confirmed": [
@@ -334,6 +352,9 @@
    "id": 3,
    "name": "VISA: Vintara Saradaga",
    "aliases": [],
+   "releaseDate": "2027-01-01",
+   "keepWatching": false,
+   "anyMovie": false,
    "active": true,
    "baselined": true,
    "confirmed": [],
@@ -348,6 +369,9 @@
    "id": 4,
    "name": "Mysaa",
    "aliases": [],
+   "releaseDate": "2027-01-01",
+   "keepWatching": false,
+   "anyMovie": false,
    "active": true,
    "baselined": true,
    "confirmed": [],
