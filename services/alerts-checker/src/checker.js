@@ -128,7 +128,8 @@ export class Checker {
 
   // Reads each theatre's first open date (its answer also lists the open dates), then dates that
   // newly opened, then a few already-known dates that are due for a refresh, oldest first.
-  async sweepVenues(site, venues, force) {
+  // Returns true/false (alerts sent), or with { send: false } { ok, events } for the caller to send.
+  async sweepVenues(site, venues, force, { send = true } = {}) {
     const events = [];
     const ok = await this.guarded(site, async () => {
       const today = indiaToday(this.now()).replaceAll("-", "");
@@ -173,6 +174,7 @@ export class Checker {
       const scans = await this.inBatches(extras, ({ venue, dateCode }) => read(venue, dateCode));
       extras.forEach(({ venue }, index) => apply(venue, scans[index]));
     });
+    if (!send) return { ok, events };
     await this.sendOpenings(events);
     return ok;
   }
@@ -246,17 +248,25 @@ export class Checker {
       await this.checkCity();
       this.due.city = now + this.jitter(waiting ? this.timing.cityWaitingMs : this.timing.cityIdleMs);
     }
-    if (force || now >= this.due.bms) {
-      const ok = await this.sweepVenues("bms", BMS_VENUES, force);
+    // Both sites are read at the same time, and the browser is let go as soon as the reads are
+    // done (Cloudflare counts browser time while it's open); alerts and saving come after.
+    const doBms = force || now >= this.due.bms;
+    const doDistrict = force || now >= this.due.district;
+    const [bms, district] = await Promise.all([
+      doBms ? this.sweepVenues("bms", BMS_VENUES, force, { send: false }) : null,
+      doDistrict ? this.sweepVenues("district", DISTRICT_VENUES, force, { send: false }) : null
+    ]);
+    if (typeof this.browser.release === "function") await this.browser.release();
+    if (bms) {
       const openSomewhere = activeWatches(this.state).some((watch) => Object.keys(watch.openings).length);
       this.due.bms = this.now().getTime() + this.jitter(openSomewhere ? this.timing.bmsSweepMatchedMs : this.timing.bmsSweepWaitingMs);
-      if (!ok && force) this.forceFull = true;
+      if (!bms.ok && force) this.forceFull = true;
     }
-    if (force || now >= this.due.district) {
-      const ok = await this.sweepVenues("district", DISTRICT_VENUES, force);
+    if (district) {
       this.due.district = this.now().getTime() + this.jitter(this.timing.districtActiveMs);
-      if (!ok && force) this.forceFull = true;
+      if (!district.ok && force) this.forceFull = true;
     }
+    await this.sendOpenings([...(bms?.events || []), ...(district?.events || [])]);
     if (this.forceFull) {
       this.forceFull = false;
       this.state.pendingFull = true;

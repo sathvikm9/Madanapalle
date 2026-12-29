@@ -82,6 +82,7 @@ export function recordRun(schedule, now = new Date(), usedMs = 0, { outOfTime = 
   const s = fresh(schedule, now);
   s.lastRunAt = now.toISOString();
   if (usedMs > 0) {
+    s.lastRunMs = usedMs;
     s.usedMs += usedMs;
     s.runs += 1;
     // Recent runs count most, so the pace follows the watchlist within a few runs (release dates

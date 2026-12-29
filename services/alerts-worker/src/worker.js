@@ -92,6 +92,10 @@ class CloudflareBrowser {
     }, { target: url, extra: headers });
   }
 
+  // The checker calls this as soon as its reads are done, so alerts and saving don't keep the
+  // browser (and Cloudflare's clock) running.
+  async release() { await this.close(); }
+
   // Opens both sites together, so a run's browser time is mostly one wait, not two.
   async warm(sites) { await Promise.allSettled(sites.map((site) => this.page(site))); }
 
@@ -101,7 +105,8 @@ class CloudflareBrowser {
     this.pages = {};
     if (browser) {
       await browser.close().catch(() => {});
-      this.usedMs += Date.now() - this.openedAt;
+      this.lastRunMs = Date.now() - this.openedAt;
+      this.usedMs += this.lastRunMs;
     }
   }
 
