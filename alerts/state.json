@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-29T01:29:18.288Z",
+ "generatedAt": "2026-12-29T01:33:50.375Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-29T01:29:17.832Z",
+   "lastOkAt": "2026-12-29T01:33:49.505Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-29T01:29:18.242Z",
+   "lastOkAt": "2026-12-29T01:33:49.466Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-29",
-  "usedMs": 12598,
-  "runs": 3,
+  "usedMs": 15054,
+  "runs": 4,
   "outOfTime": false,
-  "avgRunMs": 3631,
-  "lastRunAt": "2026-12-29T01:21:18.732Z",
+  "avgRunMs": 3161,
+  "lastRunAt": "2026-12-29T01:29:19.935Z",
   "quiet": false,
-  "gapMinutes": 7.6,
-  "nextAt": "2026-12-29T01:29:15.338Z",
+  "gapMinutes": 6.6,
+  "nextAt": "2026-12-29T01:33:47.626Z",
   "reason": null,
-  "usedSeconds": 13,
-  "lastRunMs": 1578
+  "usedSeconds": 15,
+  "lastRunMs": 2456
  },
  "watches": [
   {
@@ -383,9 +383,30 @@
    "stoppedAt": null,
    "matchedTitle": null,
    "openings": []
+  },
+  {
+   "id": 5,
+   "name": "Any movie",
+   "aliases": [],
+   "releaseDate": "2027-01-01",
+   "keepWatching": true,
+   "anyMovie": true,
+   "active": true,
+   "baselined": true,
+   "confirmed": [],
+   "pending": [],
+   "rejectedCount": 0,
+   "addedAt": "2026-12-29T01:33:47.626Z",
+   "stoppedAt": null,
+   "matchedTitle": null,
+   "openings": []
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-29T01:33:49.512Z",
+   "text": "👀 Now watching any movie for Fri 1 Jan (added on the Alerts page).\n⏳ Any movie for Fri 1 Jan: nothing open yet at the 6 Madanapalle theatres.\n\nI'll alert you whenever any movie opens bookings for Fri 1 Jan at the 6 theatres."
+  },
   {
    "at": "2026-12-28T22:40:33.912Z",
    "text": "👀 Now watching Mysaa (added on the Alerts page).\n⏳ Mysaa: not open yet in any Madanapalle theatre.\n\nI'll alert you when it opens at more theatres or dates."
