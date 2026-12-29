@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-29T04:41:17.549Z",
+ "generatedAt": "2026-12-29T04:45:18.893Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-29T04:41:16.846Z",
+   "lastOkAt": "2026-12-29T04:45:18.354Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,28 +31,28 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-29T04:37:16.782Z",
+   "lastOkAt": "2026-12-29T04:45:18.516Z",
    "failures": 0,
    "broken": false,
-   "blocks": 1,
-   "blockedUntil": "2026-12-29T04:43:16.867Z",
-   "lastError": "HTTP 403 opening district",
+   "blocks": 0,
+   "blockedUntil": null,
+   "lastError": null,
    "lastErrorAt": "2026-12-29T04:41:16.867Z"
   }
  },
  "schedule": {
   "day": "2026-12-29",
-  "usedMs": 102715,
-  "runs": 48,
+  "usedMs": 105022,
+  "runs": 49,
   "outOfTime": false,
-  "avgRunMs": 1861,
-  "lastRunAt": "2026-12-29T04:37:18.340Z",
+  "avgRunMs": 2039,
+  "lastRunAt": "2026-12-29T04:41:19.053Z",
   "quiet": false,
-  "gapMinutes": 3.9,
-  "nextAt": "2026-12-29T04:41:15.244Z",
+  "gapMinutes": 4.3,
+  "nextAt": "2026-12-29T04:45:15.422Z",
   "reason": null,
-  "usedSeconds": 103,
-  "lastRunMs": 1503
+  "usedSeconds": 105,
+  "lastRunMs": 2307
  },
  "watches": [
   {
@@ -403,6 +403,10 @@
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-29T04:45:18.516Z",
+   "text": "✅ District (Sai Chitra) checks are working again."
+  },
   {
    "at": "2026-12-29T04:41:16.867Z",
    "text": "⚠️ District (Sai Chitra) is asking for verification (HTTP 403 opening district). Pausing checks for 2 min and trying again, without getting around it. Check the app yourself meanwhile."
