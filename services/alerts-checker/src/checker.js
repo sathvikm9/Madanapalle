@@ -1,7 +1,7 @@
 // The alerts checker: watches BookMyShow's Madanapalle movie list and the 6 theatres for the
 // movies on the watchlist, and sends Telegram alerts when their bookings open.
 import { isPaused, recordFailure, recordSuccess } from "./health.js";
-import { HELP, healthLine, listMessage, openingAlert, watchSummary } from "./messages.js";
+import { HELP, healthLine, listMessage, niceDate, openingAlert, watchSummary } from "./messages.js";
 import { assertPage, extractInitialState, parseBmsVenueData, parseCityMovies, parseDistrictSessions, parseJsonAnswer } from "./parse.js";
 import { parseCommand } from "./telegram.js";
 import { BMS_VENUES, DISTRICT_VENUES, venueByCode, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
@@ -216,6 +216,7 @@ export class Checker {
   async closeFinished() {
     for (const { watch, reason, theatres } of finishWatches(this.state, this.now())) {
       const where = theatres.map((code) => venueByCode(code)?.name || code).join(", ");
+      if (reason === "date_passed") continue;
       await this.alert(reason === "all"
         ? `✅ ${watch.matchedTitle || watch.name} is open at all 6 Madanapalle theatres, so I've stopped watching it.`
         : `✅ Stopped watching ${watch.matchedTitle || watch.name}: it's open at ${where}. It was set to stop after the first theatre. To hear about more theatres, add it again with "Keep watching" ticked.`);
@@ -272,10 +273,12 @@ export class Checker {
   // Tell whoever added a movie what's already open, once the first full check has finished.
   async replyBaselines() {
     for (const watch of finishBaseline(this.state)) {
-      const text = `${watchSummary(watch)}\n\nI'll alert you when it opens at more theatres or dates.`;
+      const text = watch.anyMovie
+        ? `${watchSummary(watch)}\n\nI'll alert you whenever any movie opens bookings for ${niceDate(watch.releaseDate)} at the 6 theatres.`
+        : `${watchSummary(watch)}\n\nI'll alert you when it opens at more theatres or dates.`;
       // Added from Telegram: reply in that chat. Added on the Alerts page: tell the alert chats.
       if (/^-?\d+$/.test(String(watch.addedBy || ""))) await this.telegram.send(watch.addedBy, text).catch((error) => this.log.warn(error.message));
-      else await this.alert(`👀 Now watching ${watch.name} (added on the Alerts page).\n${text}`);
+      else await this.alert(`👀 Now watching ${watch.anyMovie ? `any movie for ${niceDate(watch.releaseDate)}` : watch.name} (added on the Alerts page).\n${text}`);
     }
     await this.closeFinished();
   }

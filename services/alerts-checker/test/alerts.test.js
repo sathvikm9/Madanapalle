@@ -420,3 +420,33 @@ test("keep watching: off stops after the first confirmed theatre; on keeps going
   // Movies added before this option keep watching.
   assert.equal(normalizeState({ watches: [{ id: 1, name: "Old", active: true }] }).watches[0].keepWatching, true);
 });
+
+test("any movie on a date: alerts each movie that opens that date at any theatre", async () => {
+  const { addWatch, applyVenueScan, finishBaseline, finishWatches, normalizeState } = await import("../src/watch.js");
+  const { openingAlert } = await import("../src/messages.js");
+  let now = new Date("2026-12-29T05:00:00Z");
+  const state = normalizeState(null);
+  const watch = addWatch(state, "", { now, anyMovie: true, releaseDate: "2027-01-01" }).watch;
+  assert.equal(watch.anyMovie, true);
+  assert.equal(addWatch(state, "", { now, anyMovie: true }).error, "Pick the date to watch.");
+  const movie = (title, code) => ({ title, code, versions: [{ code, language: "Telugu", format: "2D", shows: [{ time: "10:00 AM" }] }] });
+  const scan = (venueCode, movies, date = "2027-01-01") => ({ venueCode, date, dateCode: date.replaceAll("-", ""), openDates: [], movies });
+  // Already open at the first check: quiet.
+  assert.deepEqual(applyVenueScan(state, scan("RTDM", [movie("Mysaa", "ET1")]), now), []);
+  finishBaseline(state);
+  // Another date never counts.
+  assert.deepEqual(applyVenueScan(state, scan("RTDM", [movie("Other", "ET7")], "2026-12-31"), now), []);
+  // A second movie at the same theatre, and a movie at another theatre, both alert.
+  const events = [
+    ...applyVenueScan(state, scan("RTDM", [movie("Mysaa", "ET1"), movie("VISA", "ET2")]), now),
+    ...applyVenueScan(state, scan("SCM", [movie("Mysaa", "ET1")]), now)
+  ];
+  assert.deepEqual(events.map((event) => [event.title, event.venueCode, event.kind]), [["VISA", "RTDM", "opened"], ["Mysaa", "SCM", "opened"]]);
+  const text = openingAlert(watch, events);
+  assert.match(text, /^🎟️ New bookings for Fri 1 Jan in Madanapalle/);
+  assert.match(text, /🎬 VISA\n📍 Ravi · Fri 1 Jan/);
+  // It never stops for openings, only once the date has passed.
+  assert.deepEqual(finishWatches(state, now), []);
+  now = new Date("2027-01-02T05:00:00Z");
+  assert.deepEqual(finishWatches(state, now).map((item) => item.reason), ["date_passed"]);
+});

@@ -63,6 +63,9 @@ export function setReleaseDate(state, id, value, now = new Date()) {
   if (!watch) return { error: "That movie isn't on the watchlist." };
   const checked = checkReleaseDate(value, now);
   if (checked.error) return checked;
+  if (watch.anyMovie && !checked.date) return { error: "An any-movie alert needs a date." };
+  if (watch.anyMovie && activeWatches(state).some((other) => other !== watch && other.key === `any:${checked.date}`)) return { error: "That date is already being watched." };
+  if (watch.anyMovie) watch.key = `any:${checked.date}`;
   const changed = (watch.releaseDate || null) !== checked.date;
   watch.releaseDate = checked.date;
   if (checked.date) {
@@ -70,6 +73,22 @@ export function setReleaseDate(state, id, value, now = new Date()) {
     watch.pending = watch.pending.filter((entry) => entry.date === checked.date);
   }
   return { watch, changed };
+}
+
+// "Any movie on a date": every movie that opens bookings for that date at any of the 6 theatres.
+export function addAnyMovie(state, date, { by = "", now = new Date() } = {}) {
+  if (!date) return { error: "Pick the date to watch." };
+  const key = `any:${date}`;
+  const existing = activeWatches(state).find((watch) => watch.key === key);
+  if (existing) return { watch: existing, existed: true };
+  if (activeWatches(state).length >= MAX_WATCHES) return { error: `You can watch up to ${MAX_WATCHES} movies at once. Stop one first.` };
+  const watch = {
+    id: state.nextId++, name: "Any movie", key, anyMovie: true, addedAt: now.toISOString(), addedBy: String(by),
+    releaseDate: date, keepWatching: true, active: true, baselined: false,
+    matchedCodes: [], matchedTitle: null, aliases: [], confirmed: [], rejected: [], pending: [], openings: {}
+  };
+  state.watches.push(watch);
+  return { watch };
 }
 
 export function setKeepWatching(state, id, keep) {
@@ -92,6 +111,15 @@ export function confirmedTheatres(watch) {
 export function finishWatches(state, now = new Date()) {
   const done = [];
   for (const watch of activeWatches(state)) {
+    if (watch.anyMovie) {
+      if (!targetDate(watch, now)) {
+        watch.active = false;
+        watch.stoppedAt = now.toISOString();
+        watch.stoppedReason = "date_passed";
+        done.push({ watch, reason: "date_passed", theatres: [] });
+      }
+      continue;
+    }
     if (!watch.baselined) continue;
     const theatres = confirmedTheatres(watch);
     const reason = theatres.length >= VENUES.length ? "all" : !watch.keepWatching && theatres.length ? "first" : null;
@@ -104,9 +132,10 @@ export function finishWatches(state, now = new Date()) {
   return done;
 }
 
-export function addWatch(state, name, { by = "", now = new Date(), releaseDate = null, keepWatching = false } = {}) {
+export function addWatch(state, name, { by = "", now = new Date(), releaseDate = null, keepWatching = false, anyMovie = false } = {}) {
   const checked = checkReleaseDate(releaseDate, now);
   if (checked.error) return checked;
+  if (anyMovie) return addAnyMovie(state, checked.date, { by, now });
   const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80);
   const key = titleKey(clean);
   if (!key) return { error: "That doesn't look like a movie name." };
@@ -202,6 +231,7 @@ export function applyCityList(state, movies, now = new Date()) {
   state.cityCheckedAt = now.toISOString();
   const triggered = [];
   for (const watch of activeWatches(state)) {
+    if (watch.anyMovie) continue;
     const hits = movies.filter((movie) => nameMatches(watch, movie.title));
     const codes = hits.map((movie) => movie.code).filter((code) => !watch.matchedCodes.includes(code));
     if (hits.length && !watch.matchedTitle) watch.matchedTitle = hits[0].title;
@@ -217,6 +247,36 @@ const openingKey = (venueCode, date) => `${venueCode}|${date}`;
 
 // One parsed theatre page (one theatre, one date). Records what is open for each watched movie
 // and returns the new openings to alert about. Shows already known stay quiet.
+// An any-movie watch keeps one opening per theatre, date and movie, so a second movie opening at a
+// theatre that already shows another one still alerts.
+function applyAnyMovie(watch, scan, now) {
+  const events = [];
+  const prefix = openingKey(scan.venueCode, scan.date);
+  const seen = new Set();
+  for (const movie of scan.movies) {
+    const versions = movie.versions.filter((version) => version.shows.length);
+    if (!versions.length) continue;
+    const movieCode = movie.code || versions[0].code;
+    const key = `${prefix}|${movieCode}`;
+    seen.add(key);
+    const previous = watch.openings[key];
+    const times = [...new Set(versions.flatMap((version) => version.shows.map((show) => show.time)))];
+    const knownTimes = new Set(previous?.times || []);
+    const addedTimes = times.filter((time) => !knownTimes.has(time));
+    watch.openings[key] = {
+      venueCode: scan.venueCode, date: scan.date, title: movie.title, times,
+      versions: versions.map(({ code, language, format, shows }) => ({ code, language, format, shows })),
+      firstSeenAt: previous?.firstSeenAt || now.toISOString(), lastSeenAt: now.toISOString()
+    };
+    if (!watch.baselined) continue;
+    const event = { watch, venueCode: scan.venueCode, date: scan.date, title: movie.title, versions, needsConfirm: false };
+    if (!previous) events.push({ ...event, kind: "opened", times });
+    else if (addedTimes.length) events.push({ ...event, kind: "more_shows", times: addedTimes });
+  }
+  for (const key of Object.keys(watch.openings)) if (key.startsWith(`${prefix}|`) && !seen.has(key)) delete watch.openings[key];
+  return events;
+}
+
 export function applyVenueScan(state, scan, now = new Date()) {
   const events = [];
   const site = venueByCode(scan.venueCode)?.provider || "bookmyshow";
@@ -224,6 +284,10 @@ export function applyVenueScan(state, scan, now = new Date()) {
     // A watch with a release date only looks at that date.
     const only = targetDate(watch, now);
     if (only && only !== scan.date) continue;
+    if (watch.anyMovie) {
+      if (only) events.push(...applyAnyMovie(watch, scan, now));
+      continue;
+    }
     const key = openingKey(scan.venueCode, scan.date);
     const confirmedCodes = new Set(watch.confirmed.map((entry) => entry.code));
     const versions = [];
@@ -317,6 +381,7 @@ export function publicState(state, now = new Date()) {
         aliases: watch.aliases || [],
         releaseDate: watch.releaseDate || null,
         keepWatching: watch.keepWatching !== false,
+        anyMovie: Boolean(watch.anyMovie),
         active: watch.active,
         baselined: watch.baselined,
         confirmed: watch.confirmed || [],

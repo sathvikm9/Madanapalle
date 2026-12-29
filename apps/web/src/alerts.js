@@ -75,8 +75,8 @@ export async function alertsApi(path, { method = "GET", body, key, fetchImpl = f
 }
 
 export const checkOwnerKey = (key, fetchImpl) => alertsApi("/api/check-key", { key, fetchImpl });
-export const addMovie = (key, name, { releaseDate = "", keepWatching = false } = {}, fetchImpl) =>
-  alertsApi("/api/watches", { method: "POST", body: { name, keepWatching: Boolean(keepWatching), ...(releaseDate ? { releaseDate } : {}) }, key, fetchImpl });
+export const addMovie = (key, name, { releaseDate = "", keepWatching = false, anyMovie = false } = {}, fetchImpl) =>
+  alertsApi("/api/watches", { method: "POST", body: { name, keepWatching: Boolean(keepWatching), ...(releaseDate ? { releaseDate } : {}), ...(anyMovie ? { anyMovie: true } : {}) }, key, fetchImpl });
 // keep: true keeps watching after the first theatre opens; false stops after it.
 export const setKeepWatching = (key, id, keep, fetchImpl) => alertsApi(`/api/watches/${id}/keep`, { method: "POST", body: { keep }, key, fetchImpl });
 // A release date (YYYY-MM-DD) makes the checker read and alert only that date; "" clears it.

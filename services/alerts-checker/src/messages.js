@@ -29,11 +29,14 @@ export function openingAlert(watch, events) {
   const opened = events.filter((event) => event.kind === "opened");
   const more = events.filter((event) => event.kind === "more_shows");
   const title = events[0]?.title || watch.name;
-  const lines = [opened.length ? `🎟️ ${title}: bookings open in Madanapalle` : `➕ ${title}: more shows added`];
+  const lines = watch.anyMovie
+    ? [opened.length ? `🎟️ New bookings for ${niceDate(watch.releaseDate)} in Madanapalle` : `➕ More shows for ${niceDate(watch.releaseDate)} in Madanapalle`]
+    : [opened.length ? `🎟️ ${title}: bookings open in Madanapalle` : `➕ ${title}: more shows added`];
   for (const event of [...opened, ...more].sort((a, b) => a.date.localeCompare(b.date) || a.venueCode.localeCompare(b.venueCode))) {
     const venue = venueByCode(event.venueCode);
     const kinds = [...new Set(event.versions.map(versionLabel).filter(Boolean))].join(", ");
     lines.push("");
+    if (watch.anyMovie) lines.push(`🎬 ${event.title}`);
     lines.push(`📍 ${venue?.name || event.venueCode} · ${niceDate(event.date)}${event.kind === "more_shows" ? " (new shows)" : ""}`);
     lines.push(`⏰ ${event.times.join(", ")}${kinds ? `  ·  ${kinds}` : ""}`);
     const link = bookingLink(event.venueCode, event.date, event.versions);
@@ -47,6 +50,11 @@ export function openingAlert(watch, events) {
 
 export function watchSummary(watch) {
   const groups = openingsByVenue(watch);
+  if (watch.anyMovie) {
+    const head = `Any movie for ${niceDate(watch.releaseDate)}`;
+    if (!groups.length) return `⏳ ${head}: nothing open yet at the 6 Madanapalle theatres.`;
+    return [`🎟️ ${head}: already open`, ...groups.map(({ venue, openings }) => `📍 ${venue?.name || openings[0].venueCode}: ${[...new Set(openings.map((opening) => opening.title))].join(", ")}`)].join("\n");
+  }
   const only = watch.releaseDate ? ` for ${niceDate(watch.releaseDate)}` : "";
   if (!groups.length) return `⏳ ${watch.name}: not open yet${only} in any Madanapalle theatre.`;
   const lines = [`🎟️ ${watch.matchedTitle || watch.name}: open now`];
@@ -61,7 +69,7 @@ export function listMessage(watches) {
   return watches.map((watch) => {
     const venues = new Set(Object.values(watch.openings).map((opening) => opening.venueCode));
     const status = venues.size ? `open at ${venues.size} theatre${venues.size === 1 ? "" : "s"}` : "waiting";
-    return `#${watch.id} ${watch.name} · ${status}`;
+    return `#${watch.id} ${watch.anyMovie ? `Any movie · ${niceDate(watch.releaseDate)}` : watch.name} · ${status}`;
   }).join("\n") + "\n\nStop one with /stop <number>.";
 }
 

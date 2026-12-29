@@ -39,8 +39,9 @@ export async function handleApi(checker, { method, path, body, key, ownerKey, no
   if (method === "GET" && path === "/api/check-key") return ok({ ok: true });
 
   if (method === "POST" && path === "/api/watches") {
-    const result = addWatch(checker.state, data.name, { by: "web", now, releaseDate: data.releaseDate, keepWatching: data.keepWatching === true });
+    const result = addWatch(checker.state, data.name, { by: "web", now, releaseDate: data.releaseDate, keepWatching: data.keepWatching === true, anyMovie: data.anyMovie === true });
     if (result.error) return fail(400, "bad_name", result.error);
+    if (data.anyMovie === true && result.existed) return ok({ watch: result.watch.id, existed: true, state: publicState(checker.state, now) });
     // Adding a movie that's already watched with a date sets that date.
     const dated = result.existed && data.releaseDate !== undefined ? setReleaseDate(checker.state, result.watch.id, data.releaseDate, now) : null;
     if (dated?.error) return fail(400, "bad_date", dated.error);

@@ -72,31 +72,42 @@ function OwnerKeyPanel({ ownerKey, onUnlock, onLock }) {
 }
 
 function AddMovieForm({ onAdd }) {
+  const [any, setAny] = useState(false);
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [keep, setKeep] = useState(false);
   const [state, setState] = useState({ busy: false, error: "" });
+  const ready = any ? Boolean(date) : Boolean(name.trim());
   async function submit(event) {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!ready) return;
     setState({ busy: true, error: "" });
-    const error = await onAdd(name.trim(), date, keep);
+    const error = await onAdd({ name: any ? "" : name.trim(), date, keep, any });
     setState({ busy: false, error: error || "" });
-    if (!error) { setName(""); setDate(""); setKeep(false); }
+    if (!error) { setName(""); setDate(""); setKeep(false); setAny(false); }
   }
   return (
     <form className="alerts-add" onSubmit={submit}>
-      <label htmlFor="alerts-movie">Add a movie</label>
-      <div className="alerts-inline">
-        <input id="alerts-movie" value={name} onChange={(event) => setName(event.target.value)} placeholder="Movie name, for example Peddi" maxLength={80} autoComplete="off" />
-        <input type="date" className="alerts-dateinput" aria-label="Release date (optional)" value={date} min={indiaToday()} onChange={(event) => setDate(event.target.value)} />
-        <button type="submit" disabled={state.busy || !name.trim()}>{state.busy ? "Adding…" : "Add"}</button>
+      <div className="alerts-modes" role="radiogroup" aria-label="What to watch">
+        <label className="alerts-check"><input type="radio" name="alerts-mode" checked={!any} onChange={() => setAny(false)} /> A movie by name</label>
+        <label className="alerts-check"><input type="radio" name="alerts-mode" checked={any} onChange={() => setAny(true)} /> Any movie on a date</label>
       </div>
-      <label className="alerts-check">
-        <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
-        Keep watching after the first theatre opens (it may open at more theatres later)
-      </label>
-      <p className="alerts-muted">It checks all 6 Madanapalle theatres right away. You'll get a Telegram alert when bookings open; without the tick it stops after the first theatre. With a release date, only that date is checked and alerted, which also lets it check more often.</p>
+      <div className="alerts-inline">
+        {!any && <input id="alerts-movie" value={name} onChange={(event) => setName(event.target.value)} placeholder="Movie name, for example Peddi" maxLength={80} autoComplete="off" aria-label="Movie name" />}
+        <input type="date" className={`alerts-dateinput ${any ? "alerts-dateinput--wide" : ""}`} aria-label={any ? "Date to watch" : "Release date (optional)"} value={date} min={indiaToday()} onChange={(event) => setDate(event.target.value)} required={any} />
+        <button type="submit" disabled={state.busy || !ready}>{state.busy ? "Adding…" : "Add"}</button>
+      </div>
+      {any ? (
+        <p className="alerts-muted">Every movie that opens bookings for this date at any of the 6 theatres sends a Telegram alert, including a second or third movie at the same theatre. It stops by itself after the date.</p>
+      ) : (
+        <>
+          <label className="alerts-check">
+            <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
+            Keep watching after the first theatre opens (it may open at more theatres later)
+          </label>
+          <p className="alerts-muted">It checks all 6 Madanapalle theatres right away. You'll get a Telegram alert when bookings open; without the tick it stops after the first theatre. With a release date, only that date is checked and alerted, which also lets it check more often.</p>
+        </>
+      )}
       {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
     </form>
   );
@@ -148,12 +159,12 @@ function ReleaseDate({ watch, canEdit, onSetDate }) {
   return (
     <div className="alerts-release">
       <p className="alerts-muted">
-        {watch.releaseDate ? <>Checking only <b>{niceDay(watch.releaseDate)}</b> at all 6 theatres.</> : "Checking every open date."}
+        {watch.anyMovie ? <>Every movie opening for <b>{niceDay(watch.releaseDate)}</b> at all 6 theatres.</> : watch.releaseDate ? <>Checking only <b>{niceDay(watch.releaseDate)}</b> at all 6 theatres.</> : "Checking every open date."}
       </p>
       {canEdit && (
         <div className="alerts-release__actions">
           <button type="button" className="alerts-linkbutton" onClick={() => { setValue(watch.releaseDate || ""); setEditing(true); }}>{watch.releaseDate ? "Change date" : "Set release date"}</button>
-          {watch.releaseDate && <button type="button" className="alerts-linkbutton" disabled={state.busy} onClick={() => save("")}>Check every date</button>}
+          {watch.releaseDate && !watch.anyMovie && <button type="button" className="alerts-linkbutton" disabled={state.busy} onClick={() => save("")}>Check every date</button>}
         </div>
       )}
       {state.error && <p className="alerts-error" role="alert">{state.error}</p>}
@@ -186,6 +197,7 @@ function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer
     byTheatre.get(opening.venueCode).push(opening);
   }
   const theatres = [...byTheatre.entries()];
+  const movieCount = new Set(watch.openings.map((opening) => opening.title)).size;
   const checking = !watch.baselined;
   async function addName(event) {
     event.preventDefault();
@@ -198,21 +210,23 @@ function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer
     <article className="alerts-watch">
       <header className="alerts-watch__head">
         <div>
-          <h3>{watch.matchedTitle || watch.name}</h3>
-          <p className="alerts-muted">
-            Watching “{watch.name}”{watch.aliases.length ? `, also “${watch.aliases.join("”, “")}”` : ""}
-          </p>
+          <h3>{watch.anyMovie ? `Any movie · ${niceDay(watch.releaseDate)}` : watch.matchedTitle || watch.name}</h3>
+          {!watch.anyMovie && (
+            <p className="alerts-muted">
+              Watching “{watch.name}”{watch.aliases.length ? `, also “${watch.aliases.join("”, “")}”` : ""}
+            </p>
+          )}
         </div>
         <div className="alerts-watch__side">
           <span className={`alerts-pill ${theatres.length ? "alerts-pill--open" : ""}`}>
-            {checking ? "Checking…" : theatres.length ? `Open at ${theatres.length} theatre${theatres.length === 1 ? "" : "s"}` : "Waiting"}
+            {checking ? "Checking…" : watch.anyMovie && theatres.length ? `${movieCount} movie${movieCount === 1 ? "" : "s"} open` : theatres.length ? `Open at ${theatres.length} theatre${theatres.length === 1 ? "" : "s"}` : "Waiting"}
           </span>
           {canEdit && <button type="button" className="alerts-remove" onClick={() => onRemove(watch)}>Remove</button>}
         </div>
       </header>
 
       <ReleaseDate watch={watch} canEdit={canEdit} onSetDate={onSetDate} />
-      <KeepWatching watch={watch} canEdit={canEdit} onSetKeep={onSetKeep} />
+      {!watch.anyMovie && <KeepWatching watch={watch} canEdit={canEdit} onSetKeep={onSetKeep} />}
 
       {watch.pending.map((match) => <PendingMatch key={match.code} match={match} canEdit={canEdit} onAnswer={(code, yes) => onAnswer(watch.id, code, yes)} />)}
 
@@ -223,21 +237,21 @@ function WatchCard({ watch, canEdit, onRemove, onAddName, onRemoveName, onAnswer
               <span className="alerts-openings__theatre" role="cell">{theatreName(code)}</span>
               <span role="cell" className="alerts-openings__dates">
                 {openings.map((opening) => (
-                  <span key={opening.date} className="alerts-date"><b>{niceDay(opening.date)}</b> {opening.times.join(", ")}</span>
+                  <span key={`${opening.date}|${opening.title}`} className="alerts-date"><b>{watch.anyMovie ? opening.title : niceDay(opening.date)}</b> {opening.times.join(", ")}</span>
                 ))}
               </span>
             </div>
           ))}
         </div>
       ) : (
-        <p className="alerts-muted">{checking ? "First check of all 6 theatres is running." : "Not open at any Madanapalle theatre yet. You'll get a Telegram alert the moment it is."}</p>
+        <p className="alerts-muted">{checking ? "First check of all 6 theatres is running." : watch.anyMovie ? "Nothing open for this date yet. You'll get a Telegram alert for each movie that opens." : "Not open at any Madanapalle theatre yet. You'll get a Telegram alert the moment it is."}</p>
       )}
 
       {Boolean(watch.confirmed.length) && (
         <p className="alerts-muted alerts-codes">Following: {watch.confirmed.map((entry) => `${siteName(entry.site)} ${entry.code}${entry.language || entry.format ? ` (${[entry.language, entry.format].filter(Boolean).join(" ")})` : ""}`).join(" · ")}</p>
       )}
 
-      {canEdit && (
+      {canEdit && !watch.anyMovie && (
         <div className="alerts-extra">
           {watch.aliases.map((alias) => (
             <span key={alias} className="alerts-chip">{alias}<button type="button" aria-label={`Remove the name ${alias}`} onClick={() => onRemoveName(watch.id, alias)}>×</button></span>
@@ -305,7 +319,10 @@ export default function AlertsView() {
 
   const unlock = (key) => { saveOwnerKey(key); setOwnerKey(key); };
   const lock = () => { saveOwnerKey(""); setOwnerKey(""); };
-  const onAdd = (name, date, keep) => act(() => addMovie(ownerKey, name, { releaseDate: date, keepWatching: keep }), `Added “${name}”${date ? ` for ${niceDay(date)}` : ""}. Checking all 6 theatres now.`);
+  const onAdd = ({ name, date, keep, any }) => act(
+    () => addMovie(ownerKey, name, { releaseDate: date, keepWatching: keep, anyMovie: any }),
+    any ? `Watching any movie for ${niceDay(date)}. Checking all 6 theatres now.` : `Added “${name}”${date ? ` for ${niceDay(date)}` : ""}. Checking all 6 theatres now.`
+  );
   const onSetKeep = (id, keep) => act(() => setKeepWatching(ownerKey, id, keep), keep ? "Keeps watching after the first theatre opens." : "Stops after the first theatre opens.");
   const onSetDate = (id, date) => act(() => setMovieDate(ownerKey, id, date), date ? `Checking only ${niceDay(date)}.` : "Checking every open date.");
   const onRemove = async (watch) => {
