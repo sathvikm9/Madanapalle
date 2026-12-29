@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-29T04:37:16.788Z",
+ "generatedAt": "2026-12-29T04:41:17.549Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-29T04:37:16.657Z",
+   "lastOkAt": "2026-12-29T04:41:16.846Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -34,25 +34,25 @@
    "lastOkAt": "2026-12-29T04:37:16.782Z",
    "failures": 0,
    "broken": false,
-   "blocks": 0,
-   "blockedUntil": null,
-   "lastError": null,
-   "lastErrorAt": "2026-12-28T22:04:00.467Z"
+   "blocks": 1,
+   "blockedUntil": "2026-12-29T04:43:16.867Z",
+   "lastError": "HTTP 403 opening district",
+   "lastErrorAt": "2026-12-29T04:41:16.867Z"
   }
  },
  "schedule": {
   "day": "2026-12-29",
-  "usedMs": 101212,
-  "runs": 47,
+  "usedMs": 102715,
+  "runs": 48,
   "outOfTime": false,
-  "avgRunMs": 2099,
-  "lastRunAt": "2026-12-29T04:33:20.254Z",
+  "avgRunMs": 1861,
+  "lastRunAt": "2026-12-29T04:37:18.340Z",
   "quiet": false,
-  "gapMinutes": 4.4,
-  "nextAt": "2026-12-29T04:37:15.233Z",
+  "gapMinutes": 3.9,
+  "nextAt": "2026-12-29T04:41:15.244Z",
   "reason": null,
-  "usedSeconds": 101,
-  "lastRunMs": 2690
+  "usedSeconds": 103,
+  "lastRunMs": 1503
  },
  "watches": [
   {
@@ -403,6 +403,10 @@
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-29T04:41:16.867Z",
+   "text": "⚠️ District (Sai Chitra) is asking for verification (HTTP 403 opening district). Pausing checks for 2 min and trying again, without getting around it. Check the app yourself meanwhile."
+  },
   {
    "at": "2026-12-29T03:30:17.551Z",
    "text": "👀 Still watching Madanapalle bookings\n\n#3 VISA: Vintara Saradaga · waiting\n#4 Mysaa · waiting\n#5 Any movie · Fri 1 Jan · waiting\n\n• BookMyShow: ✅ OK, last check 0 min ago\n• District (Sai Chitra): ✅ OK, last check 0 min ago"
