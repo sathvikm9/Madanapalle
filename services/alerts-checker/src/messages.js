@@ -24,6 +24,30 @@ export function bookingLink(venueCode, date, versions = []) {
   return first ? bmsSeatLayoutUrl(first.code, venue.code, first.show.sessionId, dateCode) : bmsVenueUrl(venue, dateCode);
 }
 
+// "11:00 AM Telugu 2D: FIRST CL 107, RESERVED CL 298" for each new show that has seat counts.
+export function seatsLeft(event) {
+  const wanted = new Set(event.times);
+  const lines = [];
+  for (const version of event.versions) {
+    const kind = versionLabel(version);
+    for (const show of version.shows) {
+      if (!wanted.has(show.time) || !show.seats?.length) continue;
+      lines.push(`${show.time}${kind ? ` ${kind}` : ""}: ${show.seats.map((seat) => `${seat.label} ${seat.avail}`).join(", ")}`);
+    }
+  }
+  return lines;
+}
+
+// "Book on District" buttons for the District openings in an alert, one per date.
+export function bookingButtons(events) {
+  const district = events.filter((event) => venueByCode(event.venueCode)?.provider === "district");
+  const dates = [...new Set(district.map((event) => event.date))].sort();
+  return dates.map((date) => ({
+    text: `🎟️ Book on District${dates.length > 1 ? ` · ${niceDate(date)}` : ""}`,
+    url: bookingLink(district[0].venueCode, date)
+  }));
+}
+
 // One message per watched movie per check, listing every theatre/date that just opened.
 export function openingAlert(watch, events) {
   const opened = events.filter((event) => event.kind === "opened");
@@ -39,6 +63,12 @@ export function openingAlert(watch, events) {
     if (watch.anyMovie) lines.push(`🎬 ${event.title}`);
     lines.push(`📍 ${venue?.name || event.venueCode} · ${niceDate(event.date)}${event.kind === "more_shows" ? " (new shows)" : ""}`);
     lines.push(`⏰ ${event.times.join(", ")}${kinds ? `  ·  ${kinds}` : ""}`);
+    if (venue?.provider === "district") {
+      // District gives seats left per class with each show; the Book button carries the link.
+      const seatLines = seatsLeft(event);
+      if (seatLines.length) lines.push("💺 Seats left", ...seatLines);
+      continue;
+    }
     const link = bookingLink(event.venueCode, event.date, event.versions);
     if (link) lines.push(`👉 ${link}`);
   }

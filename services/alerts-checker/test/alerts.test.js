@@ -450,3 +450,41 @@ test("any movie on a date: alerts each movie that opens that date at any theatre
   now = new Date("2027-01-02T05:00:00Z");
   assert.deepEqual(finishWatches(state, now).map((item) => item.reason), ["date_passed"]);
 });
+
+test("District seats left in the alert, with a Book on District button", async () => {
+  const { openingAlert, bookingButtons } = await import("../src/messages.js");
+  const data = {
+    serverTime: "x", meta: { movies: [{ id: "OBEP3G", name: "Reality" }] }, data: { sessionDates: ["2027-01-01"] },
+    pageData: { sessions: [{
+      sid: "35480__1", mid: "OBEP3G", showDate: "2027-01-01", showTimeText: "11:00 AM", lang: "Telugu", scrnFmt: "2D", audi: "SP SAI CHITRA",
+      areas: [
+        { label: "RESERVED CL (3D CHARGES INCLUSIVE)", sAvail: 298, sTotal: 317, price: 135 },
+        { label: "FIRST CL", sAvail: 107, sTotal: 107, price: 114 }
+      ]
+    }] }
+  };
+  const scan = parseDistrictSessions(data, 4903, "2027-01-01");
+  assert.deepEqual(scan.movies[0].versions[0].shows[0].seats[0], { label: "RESERVED CL", avail: 298, total: 317, price: 135 });
+  const version = scan.movies[0].versions[0];
+  const event = { kind: "opened", venueCode: "SCM", date: "2027-01-01", title: "Reality", times: ["11:00 AM"], versions: [version] };
+  const text = openingAlert({ name: "Reality" }, [event]);
+  assert.match(text, /💺 Seats left\n11:00 AM Telugu 2D: RESERVED CL 298, FIRST CL 107/);
+  assert.doesNotMatch(text, /👉/, "the link is in the button");
+  const buttons = bookingButtons([event]);
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].text, "🎟️ Book on District");
+  assert.match(buttons[0].url, /^https:\/\/www\.district\.in\/movies\/sai-chitra.*fromdate=2027-01-01/);
+  // BookMyShow alerts stay as they were: link in the text, no button.
+  const bms = { ...event, venueCode: "RTDM", versions: [{ code: "ET1", language: "Telugu", format: "2D", shows: [{ time: "11:00 AM", sessionId: "9" }] }] };
+  assert.match(openingAlert({ name: "Reality" }, [bms]), /👉 https:\/\/in\.bookmyshow\.com/);
+  assert.deepEqual(bookingButtons([bms]), []);
+});
+
+test("Telegram link buttons go on the message", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push(JSON.parse(init.body)); return new Response(JSON.stringify({ ok: true, result: {} })); };
+  const { Telegram } = await import("../src/telegram.js");
+  const telegram = new Telegram({ token: "t", alertChatIds: ["1"], fetchImpl });
+  await telegram.broadcast("hi", { buttons: [{ text: "🎟️ Book on District", url: "https://www.district.in/x" }] });
+  assert.deepEqual(calls[0].reply_markup, { inline_keyboard: [[{ text: "🎟️ Book on District", url: "https://www.district.in/x" }]] });
+});

@@ -1,7 +1,7 @@
 // The alerts checker: watches BookMyShow's Madanapalle movie list and the 6 theatres for the
 // movies on the watchlist, and sends Telegram alerts when their bookings open.
 import { isPaused, recordFailure, recordSuccess } from "./health.js";
-import { HELP, healthLine, listMessage, niceDate, openingAlert, watchSummary } from "./messages.js";
+import { HELP, bookingButtons, healthLine, listMessage, niceDate, openingAlert, watchSummary } from "./messages.js";
 import { assertPage, extractInitialState, parseBmsVenueData, parseCityMovies, parseDistrictSessions, parseJsonAnswer } from "./parse.js";
 import { parseCommand } from "./telegram.js";
 import { BMS_VENUES, DISTRICT_VENUES, venueByCode, bmsCityMoviesUrl, bmsVenueDataUrl, districtGuestHeaders, districtSessionsUrl } from "./venues.js";
@@ -67,10 +67,10 @@ export class Checker {
     await this.store.save(this.state);
   }
 
-  async alert(text) {
+  async alert(text, options = {}) {
     logAlert(this.state, text, this.now());
     await this.save();
-    const sent = await this.telegram.broadcast(text);
+    const sent = await this.telegram.broadcast(text, options);
     if (!sent) this.log.warn(`alert not delivered to Telegram: ${text.split("\n")[0]}`);
   }
 
@@ -208,7 +208,7 @@ export class Checker {
       if (!byWatch.has(event.watch.id)) byWatch.set(event.watch.id, { watch: event.watch, events: [] });
       byWatch.get(event.watch.id).events.push(event);
     }
-    for (const { watch, events: list } of byWatch.values()) await this.alert(openingAlert(watch, list));
+    for (const { watch, events: list } of byWatch.values()) await this.alert(openingAlert(watch, list), { buttons: bookingButtons(list) });
     await this.closeFinished();
   }
 

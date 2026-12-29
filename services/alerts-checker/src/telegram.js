@@ -43,19 +43,22 @@ export class Telegram {
     }
   }
 
-  async send(chatId, text) {
+  // `buttons`: [{ text, url }], shown under the message as link buttons that open in the browser.
+  async send(chatId, text, { buttons = [] } = {}) {
     if (!this.enabled) return false;
-    for (const chunk of chunks(text)) {
-      await this.call("sendMessage", { chat_id: chatId, text: chunk, disable_web_page_preview: true });
+    const parts = chunks(text);
+    for (const [index, chunk] of parts.entries()) {
+      const markup = index === parts.length - 1 && buttons.length ? { reply_markup: { inline_keyboard: buttons.map((button) => [{ text: button.text, url: button.url }]) } } : {};
+      await this.call("sendMessage", { chat_id: chatId, text: chunk, disable_web_page_preview: true, ...markup });
     }
     return true;
   }
 
   // Sends to every alert chat; one failing chat never stops the others.
-  async broadcast(text) {
+  async broadcast(text, options = {}) {
     let sent = 0;
     for (const chatId of this.alertChatIds) {
-      try { if (await this.send(chatId, text)) sent += 1; }
+      try { if (await this.send(chatId, text, options)) sent += 1; }
       catch (error) { this.log.error(`alert to ${chatId} failed: ${error.message}`); }
     }
     return sent;

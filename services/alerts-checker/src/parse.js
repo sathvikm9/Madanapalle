@@ -173,7 +173,15 @@ export function parseDistrictVenue(nextData, cinemaId, isoDate) {
         const shows = byMovie.get(key).versions[0].shows;
         const sessionId = String(session.sid || "");
         if (time && !shows.some((show) => (sessionId && show.sessionId === sessionId) || (!sessionId && show.time === time))) {
-          shows.push({ time, screen: String(session.audi || ""), sessionId });
+          const seats = (Array.isArray(session.areas) ? session.areas : [])
+            .filter((area) => Number.isFinite(Number(area?.sAvail)))
+            .map((area) => ({
+              label: String(area.label || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim(),
+              avail: Number(area.sAvail),
+              total: Number.isFinite(Number(area.sTotal)) ? Number(area.sTotal) : null,
+              price: Number.isFinite(Number(area.price)) ? Number(area.price) : null
+            }));
+          shows.push({ time, screen: String(session.audi || ""), sessionId, ...(seats.length ? { seats } : {}) });
         }
       }
     }
