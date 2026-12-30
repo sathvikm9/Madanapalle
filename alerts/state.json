@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T10:23:17.988Z",
+ "generatedAt": "2026-12-30T10:28:17.761Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T10:23:17.624Z",
+   "lastOkAt": "2026-12-30T10:28:17.704Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T10:23:17.920Z",
+   "lastOkAt": "2026-12-30T10:28:17.669Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-30",
-  "usedMs": 275930,
-  "runs": 128,
+  "usedMs": 278230,
+  "runs": 129,
   "outOfTime": false,
-  "avgRunMs": 2128,
-  "lastRunAt": "2026-12-30T10:18:19.591Z",
+  "avgRunMs": 2197,
+  "lastRunAt": "2026-12-30T10:23:19.622Z",
   "quiet": false,
-  "gapMinutes": 4.6,
-  "nextAt": "2026-12-30T10:23:15.335Z",
+  "gapMinutes": 4.8,
+  "nextAt": "2026-12-30T10:28:15.299Z",
   "reason": null,
-  "lastRunMs": 2228,
-  "usedSeconds": 276
+  "lastRunMs": 2300,
+  "usedSeconds": 278
  },
  "watches": [
   {
@@ -422,7 +422,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T10:23:17.624Z"
+     "lastSeenAt": "2026-12-30T10:28:17.704Z"
     },
     {
      "venueCode": "SKMD",
@@ -452,7 +452,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T10:23:17.624Z"
+     "lastSeenAt": "2026-12-30T10:28:17.704Z"
     }
    ]
   }
