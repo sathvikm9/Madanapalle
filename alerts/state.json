@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T07:18:17.987Z",
+ "generatedAt": "2026-12-30T07:23:16.723Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T07:18:17.874Z",
+   "lastOkAt": "2026-12-30T07:23:16.497Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T07:18:17.945Z",
+   "lastOkAt": "2026-12-30T07:23:16.718Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-30",
-  "usedMs": 176611,
-  "runs": 88,
+  "usedMs": 178932,
+  "runs": 89,
   "outOfTime": false,
-  "avgRunMs": 2248,
-  "lastRunAt": "2026-12-30T07:13:19.569Z",
+  "avgRunMs": 2277,
+  "lastRunAt": "2026-12-30T07:18:19.558Z",
   "quiet": false,
   "gapMinutes": 4.7,
-  "nextAt": "2026-12-30T07:18:15.342Z",
+  "nextAt": "2026-12-30T07:23:15.372Z",
   "reason": null,
-  "lastRunMs": 2207,
-  "usedSeconds": 177
+  "lastRunMs": 2321,
+  "usedSeconds": 179
  },
  "watches": [
   {
@@ -273,24 +273,21 @@
    "releaseDate": "2027-01-01",
    "keepWatching": false,
    "anyMovie": false,
-   "active": true,
+   "active": false,
    "baselined": true,
-   "confirmed": [],
-   "pending": [
+   "confirmed": [
     {
      "code": "ET00526720",
      "site": "bookmyshow",
      "title": "VISA: Vintara Saradaga",
      "language": "Telugu",
-     "format": "2D",
-     "venueCode": "SKMD",
-     "date": "2027-01-01",
-     "seenAt": "2026-12-30T06:52:18.179Z"
+     "format": "2D"
     }
    ],
+   "pending": [],
    "rejectedCount": 0,
    "addedAt": "2026-12-28T22:36:38.218Z",
-   "stoppedAt": null,
+   "stoppedAt": "2026-12-30T07:18:32.976Z",
    "matchedTitle": "VISA: Vintara Saradaga",
    "openings": [
     {
@@ -332,24 +329,21 @@
    "releaseDate": "2027-01-01",
    "keepWatching": false,
    "anyMovie": false,
-   "active": true,
+   "active": false,
    "baselined": true,
-   "confirmed": [],
-   "pending": [
+   "confirmed": [
     {
      "code": "ET00515083",
      "site": "bookmyshow",
      "title": "Mysaa",
      "language": "Telugu",
-     "format": "2D",
-     "venueCode": "SKMD",
-     "date": "2027-01-01",
-     "seenAt": "2026-12-30T06:52:18.179Z"
+     "format": "2D"
     }
    ],
+   "pending": [],
    "rejectedCount": 0,
    "addedAt": "2026-12-28T22:36:53.349Z",
-   "stoppedAt": null,
+   "stoppedAt": "2026-12-30T07:18:36.202Z",
    "matchedTitle": "Mysaa",
    "openings": [
     {
@@ -428,7 +422,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T07:18:17.874Z"
+     "lastSeenAt": "2026-12-30T07:23:16.497Z"
     },
     {
      "venueCode": "SKMD",
@@ -458,12 +452,20 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T07:18:17.874Z"
+     "lastSeenAt": "2026-12-30T07:23:16.497Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-30T07:18:36.202Z",
+   "text": "✅ Stopped watching Mysaa: it's open at Sri Krishna. It was set to stop after the first theatre. To hear about more theatres, add it again with \"Keep watching\" ticked."
+  },
+  {
+   "at": "2026-12-30T07:18:32.976Z",
+   "text": "✅ Stopped watching VISA: Vintara Saradaga: it's open at Sri Krishna. It was set to stop after the first theatre. To hear about more theatres, add it again with \"Keep watching\" ticked."
+  },
   {
    "at": "2026-12-30T06:52:19.217Z",
    "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Mysaa\n📍 Sri Krishna · Fri 1 Jan\n⏰ 11:00 AM, 06:00 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00515083/SKMD/6833/20270101\n\n🎬 VISA: Vintara Saradaga\n📍 Sri Krishna · Fri 1 Jan\n⏰ 02:00 PM, 09:00 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526720/SKMD/6847/20270101"
