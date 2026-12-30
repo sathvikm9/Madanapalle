@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T03:28:16.906Z",
+ "generatedAt": "2026-12-30T03:32:18.255Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T03:28:16.902Z",
+   "lastOkAt": "2026-12-30T03:32:17.198Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T03:28:16.719Z",
+   "lastOkAt": "2026-12-30T03:32:17.423Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-30",
-  "usedMs": 67781,
-  "runs": 33,
+  "usedMs": 69382,
+  "runs": 34,
   "outOfTime": false,
-  "avgRunMs": 2028,
-  "lastRunAt": "2026-12-30T03:24:19.870Z",
+  "avgRunMs": 1857,
+  "lastRunAt": "2026-12-30T03:28:18.345Z",
   "quiet": false,
-  "gapMinutes": 4.2,
-  "nextAt": "2026-12-30T03:28:15.407Z",
+  "gapMinutes": 3.9,
+  "nextAt": "2026-12-30T03:32:15.528Z",
   "reason": null,
-  "lastRunMs": 2584,
-  "usedSeconds": 68
+  "lastRunMs": 1601,
+  "usedSeconds": 69
  },
  "watches": [
   {
@@ -96,90 +96,6 @@
    "stoppedAt": "2026-12-28T22:36:02.500Z",
    "matchedTitle": "Reality",
    "openings": [
-    {
-     "venueCode": "ASRM",
-     "date": "2026-12-29",
-     "title": "Reality",
-     "times": [
-      "11:00 AM",
-      "02:15 PM",
-      "06:00 PM",
-      "09:15 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "11:00 AM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9449"
-        },
-        {
-         "time": "02:15 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9440"
-        },
-        {
-         "time": "06:00 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9450"
-        },
-        {
-         "time": "09:15 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9441"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2026-12-28T22:32:16.713Z",
-     "lastSeenAt": "2026-12-28T22:32:16.713Z"
-    },
-    {
-     "venueCode": "SUTD",
-     "date": "2026-12-29",
-     "title": "Reality",
-     "times": [
-      "10:50 AM",
-      "02:30 PM",
-      "06:10 PM",
-      "09:50 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "10:50 AM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17374"
-        },
-        {
-         "time": "02:30 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17375"
-        },
-        {
-         "time": "06:10 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17376"
-        },
-        {
-         "time": "09:50 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17377"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2026-12-28T22:32:30.807Z",
-     "lastSeenAt": "2026-12-28T22:32:30.807Z"
-    },
     {
      "venueCode": "ASRM",
      "date": "2026-12-30",
@@ -403,6 +319,10 @@
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-30T03:32:17.429Z",
+   "text": "👀 Still watching Madanapalle bookings\n\n#3 VISA: Vintara Saradaga · waiting\n#4 Mysaa · waiting\n#5 Any movie · Fri 1 Jan · waiting\n\n• BookMyShow: ✅ OK, last check 0 min ago\n• District (Sai Chitra): ✅ OK, last check 0 min ago"
+  },
   {
    "at": "2026-12-29T04:45:18.516Z",
    "text": "✅ District (Sai Chitra) checks are working again."
