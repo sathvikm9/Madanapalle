@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T18:08:16.942Z",
+ "generatedAt": "2026-12-30T18:12:18.325Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T18:08:16.665Z",
+   "lastOkAt": "2026-12-30T18:12:17.599Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T18:08:16.937Z",
+   "lastOkAt": "2026-12-30T18:12:17.673Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-30",
-  "usedMs": 489468,
-  "runs": 228,
+  "usedMs": 490923,
+  "runs": 229,
   "outOfTime": false,
-  "avgRunMs": 2296,
-  "lastRunAt": "2026-12-30T18:03:20.677Z",
+  "avgRunMs": 1960,
+  "lastRunAt": "2026-12-30T18:08:18.572Z",
   "quiet": false,
-  "gapMinutes": 4.7,
-  "nextAt": "2026-12-30T18:08:15.320Z",
+  "gapMinutes": 3.8,
+  "nextAt": "2026-12-30T18:12:15.402Z",
   "reason": null,
-  "lastRunMs": 2903,
-  "usedSeconds": 489
+  "lastRunMs": 1455,
+  "usedSeconds": 491
  },
  "watches": [
   {
@@ -434,7 +434,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-30T18:08:16.665Z"
+     "lastSeenAt": "2026-12-30T18:12:17.599Z"
     },
     {
      "venueCode": "SKMD",
@@ -464,7 +464,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T18:08:16.665Z"
+     "lastSeenAt": "2026-12-30T18:12:17.599Z"
     },
     {
      "venueCode": "SKMD",
@@ -494,12 +494,58 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T18:08:16.665Z"
+     "lastSeenAt": "2026-12-30T18:12:17.599Z"
+    },
+    {
+     "venueCode": "SUTD",
+     "date": "2027-01-01",
+     "title": "Reality",
+     "times": [
+      "10:50 AM",
+      "02:30 PM",
+      "06:10 PM",
+      "09:45 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "10:50 AM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17403"
+        },
+        {
+         "time": "02:30 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17404"
+        },
+        {
+         "time": "06:10 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17405"
+        },
+        {
+         "time": "09:45 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17406"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-30T18:12:17.599Z",
+     "lastSeenAt": "2026-12-30T18:12:17.599Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-30T18:12:17.678Z",
+   "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Reality\n📍 Sunil · Fri 1 Jan\n⏰ 10:50 AM, 02:30 PM, 06:10 PM, 09:45 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526620/SUTD/17403/20270101"
+  },
   {
    "at": "2026-12-30T16:35:17.865Z",
    "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Rendu Aakashalu\n📍 Mini Siddartha · Fri 1 Jan\n⏰ 11:10 AM, 02:10 PM, 06:00 PM, 09:00 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526713/MSDR/12558/20270101"
