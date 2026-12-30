@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T16:30:17.403Z",
+ "generatedAt": "2026-12-30T16:35:18.537Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T16:30:16.893Z",
+   "lastOkAt": "2026-12-30T16:35:17.860Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T16:30:17.398Z",
+   "lastOkAt": "2026-12-30T16:35:17.158Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-30",
-  "usedMs": 443795,
-  "runs": 208,
+  "usedMs": 445980,
+  "runs": 209,
   "outOfTime": false,
-  "avgRunMs": 2195,
-  "lastRunAt": "2026-12-30T16:25:19.204Z",
+  "avgRunMs": 2191,
+  "lastRunAt": "2026-12-30T16:30:19.131Z",
   "quiet": false,
   "gapMinutes": 4.7,
-  "nextAt": "2026-12-30T16:30:15.303Z",
+  "nextAt": "2026-12-30T16:35:15.437Z",
   "reason": null,
-  "lastRunMs": 2259,
-  "usedSeconds": 444
+  "lastRunMs": 2185,
+  "usedSeconds": 446
  },
  "watches": [
   {
@@ -395,6 +395,48 @@
    "matchedTitle": null,
    "openings": [
     {
+     "venueCode": "MSDR",
+     "date": "2027-01-01",
+     "title": "Rendu Aakashalu",
+     "times": [
+      "11:10 AM",
+      "02:10 PM",
+      "06:00 PM",
+      "09:00 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526713",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:10 AM",
+         "screen": "Siddartha 001",
+         "sessionId": "12558"
+        },
+        {
+         "time": "02:10 PM",
+         "screen": "Siddartha 001",
+         "sessionId": "12551"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "Siddartha 001",
+         "sessionId": "12572"
+        },
+        {
+         "time": "09:00 PM",
+         "screen": "Siddartha 001",
+         "sessionId": "12565"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-30T16:35:17.860Z",
+     "lastSeenAt": "2026-12-30T16:35:17.860Z"
+    },
+    {
      "venueCode": "SKMD",
      "date": "2027-01-01",
      "title": "Mysaa",
@@ -422,7 +464,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T16:30:16.893Z"
+     "lastSeenAt": "2026-12-30T16:35:17.860Z"
     },
     {
      "venueCode": "SKMD",
@@ -452,12 +494,16 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T16:30:16.893Z"
+     "lastSeenAt": "2026-12-30T16:35:17.860Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-30T16:35:17.865Z",
+   "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Rendu Aakashalu\n📍 Mini Siddartha · Fri 1 Jan\n⏰ 11:10 AM, 02:10 PM, 06:00 PM, 09:00 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526713/MSDR/12558/20270101"
+  },
   {
    "at": "2026-12-30T07:18:36.202Z",
    "text": "✅ Stopped watching Mysaa: it's open at Sri Krishna. It was set to stop after the first theatre. To hear about more theatres, add it again with \"Keep watching\" ticked."
