@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T03:27:16.894Z",
+ "generatedAt": "2026-12-31T03:30:18.686Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T03:27:16.881Z",
+   "lastOkAt": "2026-12-31T03:30:17.751Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T03:27:16.802Z",
+   "lastOkAt": "2026-12-31T03:30:17.970Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 68075,
-  "runs": 35,
+  "usedMs": 69604,
+  "runs": 36,
   "outOfTime": false,
-  "avgRunMs": 1724,
-  "lastRunAt": "2026-12-31T03:23:18.247Z",
+  "avgRunMs": 1646,
+  "lastRunAt": "2026-12-31T03:27:18.395Z",
   "quiet": false,
-  "gapMinutes": 3.6,
-  "nextAt": "2026-12-31T03:27:15.349Z",
+  "gapMinutes": 3.4,
+  "nextAt": "2026-12-31T03:30:15.399Z",
   "reason": null,
-  "lastRunMs": 1322,
-  "usedSeconds": 68
+  "lastRunMs": 1529,
+  "usedSeconds": 70
  },
  "watches": [
   {
@@ -96,90 +96,6 @@
    "stoppedAt": "2026-12-28T22:36:02.500Z",
    "matchedTitle": "Reality",
    "openings": [
-    {
-     "venueCode": "ASRM",
-     "date": "2026-12-30",
-     "title": "Reality",
-     "times": [
-      "11:00 AM",
-      "02:15 PM",
-      "06:00 PM",
-      "09:15 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "11:00 AM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9451"
-        },
-        {
-         "time": "02:15 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9442"
-        },
-        {
-         "time": "06:00 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9452"
-        },
-        {
-         "time": "09:15 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9443"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2026-12-28T22:32:19.035Z",
-     "lastSeenAt": "2026-12-28T22:32:19.035Z"
-    },
-    {
-     "venueCode": "SUTD",
-     "date": "2026-12-30",
-     "title": "Reality",
-     "times": [
-      "10:50 AM",
-      "02:30 PM",
-      "06:10 PM",
-      "09:50 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "10:50 AM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17378"
-        },
-        {
-         "time": "02:30 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17379"
-        },
-        {
-         "time": "06:10 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17380"
-        },
-        {
-         "time": "09:50 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17381"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2026-12-28T22:32:33.148Z",
-     "lastSeenAt": "2026-12-28T22:32:33.148Z"
-    },
     {
      "venueCode": "ASRM",
      "date": "2026-12-31",
@@ -434,7 +350,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T03:27:16.881Z"
+     "lastSeenAt": "2026-12-31T03:30:17.751Z"
     },
     {
      "venueCode": "RTDM",
@@ -476,7 +392,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T03:11:16.777Z",
-     "lastSeenAt": "2026-12-31T03:27:16.881Z"
+     "lastSeenAt": "2026-12-31T03:30:17.751Z"
     },
     {
      "venueCode": "SKMD",
@@ -506,7 +422,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:27:16.881Z"
+     "lastSeenAt": "2026-12-31T03:30:17.751Z"
     },
     {
      "venueCode": "SKMD",
@@ -536,7 +452,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:27:16.881Z"
+     "lastSeenAt": "2026-12-31T03:30:17.751Z"
     },
     {
      "venueCode": "SUTD",
@@ -578,12 +494,16 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T03:27:16.881Z"
+     "lastSeenAt": "2026-12-31T03:30:17.751Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-31T03:30:18.029Z",
+   "text": "👀 Still watching Madanapalle bookings\n\n#5 Any movie · Fri 1 Jan · open at 4 theatres\n\n• BookMyShow: ✅ OK, last check 0 min ago\n• District (Sai Chitra): ✅ OK, last check 0 min ago"
+  },
   {
    "at": "2026-12-31T03:11:16.782Z",
    "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Dada\n📍 Ravi · Fri 1 Jan\n⏰ 11:00 AM, 02:20 PM, 06:00 PM, 09:20 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00519984/RTDM/17431/20270101"
