@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T04:12:17.527Z",
+ "generatedAt": "2026-12-31T04:16:19.517Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T04:12:17.264Z",
+   "lastOkAt": "2026-12-31T04:16:18.079Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T04:12:17.524Z",
+   "lastOkAt": "2026-12-31T04:16:18.794Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 89722,
-  "runs": 46,
+  "usedMs": 91640,
+  "runs": 47,
   "outOfTime": false,
-  "avgRunMs": 2162,
-  "lastRunAt": "2026-12-31T04:07:19.915Z",
+  "avgRunMs": 2064,
+  "lastRunAt": "2026-12-31T04:12:19.320Z",
   "quiet": false,
-  "gapMinutes": 4.5,
-  "nextAt": "2026-12-31T04:12:15.495Z",
+  "gapMinutes": 4.3,
+  "nextAt": "2026-12-31T04:16:15.339Z",
   "reason": null,
-  "lastRunMs": 2625,
-  "usedSeconds": 90
+  "lastRunMs": 1918,
+  "usedSeconds": 92
  },
  "watches": [
   {
@@ -311,6 +311,48 @@
    "matchedTitle": null,
    "openings": [
     {
+     "venueCode": "ASRM",
+     "date": "2027-01-01",
+     "title": "Reality",
+     "times": [
+      "11:00 AM",
+      "02:30 PM",
+      "06:00 PM",
+      "09:30 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9455"
+        },
+        {
+         "time": "02:30 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9456"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9457"
+        },
+        {
+         "time": "09:30 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9458"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-31T04:16:18.079Z",
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
+    },
+    {
      "venueCode": "MSDR",
      "date": "2027-01-01",
      "title": "Rendu Aakashalu",
@@ -350,7 +392,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T04:12:17.264Z"
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
     },
     {
      "venueCode": "RTDM",
@@ -392,7 +434,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T03:11:16.777Z",
-     "lastSeenAt": "2026-12-31T04:12:17.264Z"
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
     },
     {
      "venueCode": "SKMD",
@@ -422,7 +464,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T04:12:17.264Z"
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
     },
     {
      "venueCode": "SKMD",
@@ -452,7 +494,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T04:12:17.264Z"
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
     },
     {
      "venueCode": "SUTD",
@@ -494,12 +536,16 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T04:12:17.264Z"
+     "lastSeenAt": "2026-12-31T04:16:18.079Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-31T04:16:18.856Z",
+   "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Reality\n📍 ASR · Fri 1 Jan\n⏰ 11:00 AM, 02:30 PM, 06:00 PM, 09:30 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526620/ASRM/9455/20270101"
+  },
   {
    "at": "2026-12-31T03:30:18.029Z",
    "text": "👀 Still watching Madanapalle bookings\n\n#5 Any movie · Fri 1 Jan · open at 4 theatres\n\n• BookMyShow: ✅ OK, last check 0 min ago\n• District (Sai Chitra): ✅ OK, last check 0 min ago"
