@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T17:33:17.861Z",
+ "generatedAt": "2026-12-31T17:37:36.373Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -23,36 +23,36 @@
  "health": {
   "bms": {
    "lastOkAt": "2026-12-31T17:33:17.214Z",
-   "failures": 0,
+   "failures": 1,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
-   "lastError": null,
-   "lastErrorAt": "2026-12-28T22:04:37.686Z"
+   "lastError": "Connection closed.",
+   "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
    "lastOkAt": "2026-12-31T17:33:17.819Z",
-   "failures": 0,
+   "failures": 1,
    "broken": false,
    "blocks": 0,
    "blockedUntil": null,
-   "lastError": null,
-   "lastErrorAt": "2026-12-29T04:41:16.867Z"
+   "lastError": "Attempted to use detached Frame '164D7166B123D15BDF6BC705F3C8D4E8'.",
+   "lastErrorAt": "2026-12-31T17:37:36.373Z"
   }
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 471770,
-  "runs": 232,
+  "usedMs": 474136,
+  "runs": 233,
   "outOfTime": false,
-  "avgRunMs": 1702,
-  "lastRunAt": "2026-12-31T17:30:18.199Z",
+  "avgRunMs": 1968,
+  "lastRunAt": "2026-12-31T17:33:19.412Z",
   "quiet": false,
-  "gapMinutes": 3.4,
-  "nextAt": "2026-12-31T17:33:15.298Z",
+  "gapMinutes": 4,
+  "nextAt": "2026-12-31T17:37:15.378Z",
   "reason": null,
-  "lastRunMs": 1355,
-  "usedSeconds": 472
+  "lastRunMs": 2366,
+  "usedSeconds": 474
  },
  "watches": [
   {
