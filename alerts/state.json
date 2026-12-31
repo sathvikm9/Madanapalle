@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T03:58:17.390Z",
+ "generatedAt": "2026-12-31T04:03:16.594Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T03:58:17.385Z",
+   "lastOkAt": "2026-12-31T04:03:16.224Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T03:58:16.680Z",
+   "lastOkAt": "2026-12-31T04:03:16.590Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 83553,
-  "runs": 43,
+  "usedMs": 85746,
+  "runs": 44,
   "outOfTime": false,
-  "avgRunMs": 2188,
-  "lastRunAt": "2026-12-31T03:53:18.830Z",
+  "avgRunMs": 2190,
+  "lastRunAt": "2026-12-31T03:58:19.010Z",
   "quiet": false,
   "gapMinutes": 4.6,
-  "nextAt": "2026-12-31T03:58:15.235Z",
+  "nextAt": "2026-12-31T04:03:15.346Z",
   "reason": null,
-  "lastRunMs": 1872,
-  "usedSeconds": 84
+  "lastRunMs": 2193,
+  "usedSeconds": 86
  },
  "watches": [
   {
@@ -350,7 +350,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T03:58:17.385Z"
+     "lastSeenAt": "2026-12-31T04:03:16.224Z"
     },
     {
      "venueCode": "RTDM",
@@ -392,7 +392,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T03:11:16.777Z",
-     "lastSeenAt": "2026-12-31T03:58:17.385Z"
+     "lastSeenAt": "2026-12-31T04:03:16.224Z"
     },
     {
      "venueCode": "SKMD",
@@ -422,7 +422,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:58:17.385Z"
+     "lastSeenAt": "2026-12-31T04:03:16.224Z"
     },
     {
      "venueCode": "SKMD",
@@ -452,7 +452,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:58:17.385Z"
+     "lastSeenAt": "2026-12-31T04:03:16.224Z"
     },
     {
      "venueCode": "SUTD",
@@ -494,7 +494,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T03:58:17.385Z"
+     "lastSeenAt": "2026-12-31T04:03:16.224Z"
     }
    ]
   }
