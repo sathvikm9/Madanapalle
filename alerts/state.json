@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T08:06:16.935Z",
+ "generatedAt": "2026-12-31T08:10:18.253Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T08:06:16.931Z",
+   "lastOkAt": "2026-12-31T08:10:18.154Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T08:06:16.883Z",
+   "lastOkAt": "2026-12-31T08:10:18.163Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 199653,
-  "runs": 97,
+  "usedMs": 201403,
+  "runs": 98,
   "outOfTime": false,
-  "avgRunMs": 2151,
-  "lastRunAt": "2026-12-31T08:01:19.047Z",
+  "avgRunMs": 1991,
+  "lastRunAt": "2026-12-31T08:06:18.501Z",
   "quiet": false,
-  "gapMinutes": 4.5,
-  "nextAt": "2026-12-31T08:06:15.254Z",
+  "gapMinutes": 4.1,
+  "nextAt": "2026-12-31T08:10:15.412Z",
   "reason": null,
-  "lastRunMs": 1913,
-  "usedSeconds": 200
+  "lastRunMs": 1750,
+  "usedSeconds": 201
  },
  "watches": [
   {
@@ -350,7 +350,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T04:16:18.079Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     },
     {
      "venueCode": "MSDR",
@@ -392,7 +392,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     },
     {
      "venueCode": "RTDM",
@@ -434,7 +434,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T03:11:16.777Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     },
     {
      "venueCode": "SCM",
@@ -472,7 +472,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T05:33:17.710Z",
-     "lastSeenAt": "2026-12-31T08:06:16.883Z"
+     "lastSeenAt": "2026-12-31T08:10:18.163Z"
     },
     {
      "venueCode": "SCM",
@@ -530,7 +530,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T05:33:17.710Z",
-     "lastSeenAt": "2026-12-31T08:06:16.883Z"
+     "lastSeenAt": "2026-12-31T08:10:18.163Z"
     },
     {
      "venueCode": "SKMD",
@@ -560,7 +560,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     },
     {
      "venueCode": "SKMD",
@@ -590,7 +590,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     },
     {
      "venueCode": "SUTD",
@@ -632,7 +632,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T08:06:16.931Z"
+     "lastSeenAt": "2026-12-31T08:10:18.154Z"
     }
    ]
   }
