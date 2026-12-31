@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-30T18:26:17.383Z",
+ "generatedAt": "2026-12-31T01:00:17.859Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-30T18:26:17.381Z",
+   "lastOkAt": "2026-12-31T01:00:17.854Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-30T18:26:16.639Z",
+   "lastOkAt": "2026-12-31T01:00:17.754Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -41,18 +41,16 @@
   }
  },
  "schedule": {
-  "day": "2026-12-30",
-  "usedMs": 497653,
-  "runs": 233,
+  "day": "2026-12-31",
+  "usedMs": 0,
+  "runs": 0,
   "outOfTime": false,
-  "avgRunMs": 1610,
-  "lastRunAt": "2026-12-30T18:23:18.742Z",
+  "avgRunMs": 1790,
+  "lastRunAt": "2026-12-30T18:26:19.069Z",
   "quiet": false,
-  "gapMinutes": 2.6,
-  "nextAt": "2026-12-30T18:26:15.461Z",
-  "reason": null,
-  "lastRunMs": 1516,
-  "usedSeconds": 498
+  "gapMinutes": 3.8,
+  "nextAt": "2026-12-31T01:00:15.311Z",
+  "reason": null
  },
  "watches": [
   {
@@ -434,7 +432,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-30T18:26:17.381Z"
+     "lastSeenAt": "2026-12-31T01:00:17.854Z"
     },
     {
      "venueCode": "SKMD",
@@ -464,7 +462,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T18:26:17.381Z"
+     "lastSeenAt": "2026-12-31T01:00:17.854Z"
     },
     {
      "venueCode": "SKMD",
@@ -494,7 +492,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-30T18:26:17.381Z"
+     "lastSeenAt": "2026-12-31T01:00:17.854Z"
     },
     {
      "venueCode": "SUTD",
@@ -536,7 +534,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-30T18:26:17.381Z"
+     "lastSeenAt": "2026-12-31T01:00:17.854Z"
     }
    ]
   }
