@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T03:07:16.915Z",
+ "generatedAt": "2026-12-31T03:11:17.588Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T03:07:16.640Z",
+   "lastOkAt": "2026-12-31T03:11:16.777Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T03:07:16.910Z",
+   "lastOkAt": "2026-12-31T03:11:16.616Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 59421,
-  "runs": 30,
+  "usedMs": 61077,
+  "runs": 31,
   "outOfTime": false,
-  "avgRunMs": 2214,
-  "lastRunAt": "2026-12-31T03:02:19.237Z",
+  "avgRunMs": 1991,
+  "lastRunAt": "2026-12-31T03:07:18.492Z",
   "quiet": false,
-  "gapMinutes": 4.6,
-  "nextAt": "2026-12-31T03:07:15.304Z",
+  "gapMinutes": 4.2,
+  "nextAt": "2026-12-31T03:11:15.343Z",
   "reason": null,
-  "lastRunMs": 2618,
-  "usedSeconds": 59
+  "lastRunMs": 1656,
+  "usedSeconds": 61
  },
  "watches": [
   {
@@ -434,7 +434,49 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T03:07:16.640Z"
+     "lastSeenAt": "2026-12-31T03:11:16.777Z"
+    },
+    {
+     "venueCode": "RTDM",
+     "date": "2027-01-01",
+     "title": "Dada",
+     "times": [
+      "11:00 AM",
+      "02:20 PM",
+      "06:00 PM",
+      "09:20 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00519984",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17431"
+        },
+        {
+         "time": "02:20 PM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17432"
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17433"
+        },
+        {
+         "time": "09:20 PM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17434"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-31T03:11:16.777Z",
+     "lastSeenAt": "2026-12-31T03:11:16.777Z"
     },
     {
      "venueCode": "SKMD",
@@ -464,7 +506,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:07:16.640Z"
+     "lastSeenAt": "2026-12-31T03:11:16.777Z"
     },
     {
      "venueCode": "SKMD",
@@ -494,7 +536,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T03:07:16.640Z"
+     "lastSeenAt": "2026-12-31T03:11:16.777Z"
     },
     {
      "venueCode": "SUTD",
@@ -536,12 +578,16 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T03:07:16.640Z"
+     "lastSeenAt": "2026-12-31T03:11:16.777Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-31T03:11:16.782Z",
+   "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Dada\n📍 Ravi · Fri 1 Jan\n⏰ 11:00 AM, 02:20 PM, 06:00 PM, 09:20 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00519984/RTDM/17431/20270101"
+  },
   {
    "at": "2026-12-30T18:12:17.678Z",
    "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Reality\n📍 Sunil · Fri 1 Jan\n⏰ 10:50 AM, 02:30 PM, 06:10 PM, 09:45 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526620/SUTD/17403/20270101"
