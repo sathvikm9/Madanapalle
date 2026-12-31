@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2026-12-31T05:28:18.900Z",
+ "generatedAt": "2026-12-31T05:33:18.435Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2026-12-31T05:28:18.656Z",
+   "lastOkAt": "2026-12-31T05:33:17.277Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-28T22:04:37.686Z"
   },
   "district": {
-   "lastOkAt": "2026-12-31T05:28:18.829Z",
+   "lastOkAt": "2026-12-31T05:33:17.710Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2026-12-31",
-  "usedMs": 125389,
-  "runs": 63,
+  "usedMs": 128299,
+  "runs": 64,
   "outOfTime": false,
-  "avgRunMs": 2020,
-  "lastRunAt": "2026-12-31T05:24:19.691Z",
+  "avgRunMs": 2376,
+  "lastRunAt": "2026-12-31T05:28:20.526Z",
   "quiet": false,
-  "gapMinutes": 4.2,
-  "nextAt": "2026-12-31T05:28:15.483Z",
+  "gapMinutes": 5,
+  "nextAt": "2026-12-31T05:33:15.443Z",
   "reason": null,
-  "lastRunMs": 2558,
-  "usedSeconds": 125
+  "lastRunMs": 2910,
+  "usedSeconds": 128
  },
  "watches": [
   {
@@ -350,7 +350,7 @@
       }
      ],
      "firstSeenAt": "2026-12-31T04:16:18.079Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
     },
     {
      "venueCode": "MSDR",
@@ -392,7 +392,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T16:35:17.860Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
     },
     {
      "venueCode": "RTDM",
@@ -434,7 +434,103 @@
       }
      ],
      "firstSeenAt": "2026-12-31T03:11:16.777Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
+    },
+    {
+     "venueCode": "SCM",
+     "date": "2027-01-01",
+     "title": "Veera Manikanta",
+     "times": [
+      "11:00 AM"
+     ],
+     "versions": [
+      {
+       "code": "OBG65R",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "11:00 AM",
+         "screen": "SP SAI CHITRA 4K LASER",
+         "sessionId": "35727__1798781400__753__2502238",
+         "seats": [
+          {
+           "label": "RESERVED CL",
+           "avail": 298,
+           "total": 317,
+           "price": 105
+          },
+          {
+           "label": "FIRST CL",
+           "avail": 107,
+           "total": 107,
+           "price": 84
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-31T05:33:17.710Z",
+     "lastSeenAt": "2026-12-31T05:33:17.710Z"
+    },
+    {
+     "venueCode": "SCM",
+     "date": "2027-01-01",
+     "title": "Veera Manikanta",
+     "times": [
+      "02:00 PM",
+      "06:00 PM"
+     ],
+     "versions": [
+      {
+       "code": "OBG65S",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "02:00 PM",
+         "screen": "SP SAI CHITRA 4K LASER",
+         "sessionId": "35733__1798792200__753__2502264",
+         "seats": [
+          {
+           "label": "RESERVED CL",
+           "avail": 298,
+           "total": 317,
+           "price": 105
+          },
+          {
+           "label": "FIRST CL",
+           "avail": 107,
+           "total": 107,
+           "price": 84
+          }
+         ]
+        },
+        {
+         "time": "06:00 PM",
+         "screen": "SP SAI CHITRA 4K LASER",
+         "sessionId": "35733__1798806600__753__2502265",
+         "seats": [
+          {
+           "label": "RESERVED CL",
+           "avail": 298,
+           "total": 317,
+           "price": 105
+          },
+          {
+           "label": "FIRST CL",
+           "avail": 107,
+           "total": 107,
+           "price": 84
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2026-12-31T05:33:17.710Z",
+     "lastSeenAt": "2026-12-31T05:33:17.710Z"
     },
     {
      "venueCode": "SKMD",
@@ -464,7 +560,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
     },
     {
      "venueCode": "SKMD",
@@ -494,7 +590,7 @@
       }
      ],
      "firstSeenAt": "2026-12-30T06:52:18.179Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
     },
     {
      "venueCode": "SUTD",
@@ -536,12 +632,16 @@
       }
      ],
      "firstSeenAt": "2026-12-30T18:12:17.599Z",
-     "lastSeenAt": "2026-12-31T05:28:18.656Z"
+     "lastSeenAt": "2026-12-31T05:33:17.277Z"
     }
    ]
   }
  ],
  "alerts": [
+  {
+   "at": "2026-12-31T05:33:17.715Z",
+   "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Veera Manikanta\n📍 Sai Chitra · Fri 1 Jan\n⏰ 11:00 AM  ·  Telugu 2D\n💺 Seats left\n11:00 AM Telugu 2D: RESERVED CL 298, FIRST CL 107\n\n🎬 Veera Manikanta\n📍 Sai Chitra · Fri 1 Jan\n⏰ 02:00 PM, 06:00 PM  ·  Telugu 2D\n💺 Seats left\n02:00 PM Telugu 2D: RESERVED CL 298, FIRST CL 107\n06:00 PM Telugu 2D: RESERVED CL 298, FIRST CL 107"
+  },
   {
    "at": "2026-12-31T04:16:18.856Z",
    "text": "🎟️ New bookings for Fri 1 Jan in Madanapalle\n\n🎬 Reality\n📍 ASR · Fri 1 Jan\n⏰ 11:00 AM, 02:30 PM, 06:00 PM, 09:30 PM  ·  Telugu 2D\n👉 https://in.bookmyshow.com/movies/madanapalle/seat-layout/ET00526620/ASRM/9455/20270101"
