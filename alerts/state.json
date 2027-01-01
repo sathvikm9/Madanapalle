@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T13:09:16.886Z",
+ "generatedAt": "2027-01-01T13:12:16.801Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T13:09:16.883Z",
+   "lastOkAt": "2027-01-01T13:12:16.784Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T13:09:16.883Z",
+   "lastOkAt": "2027-01-01T13:12:16.796Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 278620,
-  "runs": 143,
+  "usedMs": 280335,
+  "runs": 144,
   "outOfTime": false,
-  "avgRunMs": 1739,
-  "lastRunAt": "2027-01-01T13:06:18.256Z",
+  "avgRunMs": 1729,
+  "lastRunAt": "2027-01-01T13:09:18.368Z",
   "quiet": false,
   "gapMinutes": 2.5,
-  "nextAt": "2027-01-01T13:09:15.249Z",
+  "nextAt": "2027-01-01T13:12:15.334Z",
   "reason": null,
-  "lastRunMs": 1342,
-  "usedSeconds": 279
+  "lastRunMs": 1715,
+  "usedSeconds": 280
  },
  "watches": [
   {
@@ -463,14 +463,13 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:09:16.883Z"
+     "lastSeenAt": "2027-01-01T13:12:16.784Z"
     },
     {
      "venueCode": "MSDR",
      "date": "2027-01-01",
      "title": "Rendu Aakashalu",
      "times": [
-      "06:00 PM",
       "09:00 PM"
      ],
      "versions": [
@@ -480,11 +479,6 @@
        "format": "2D",
        "shows": [
         {
-         "time": "06:00 PM",
-         "screen": "Siddartha 001",
-         "sessionId": "12572"
-        },
-        {
          "time": "09:00 PM",
          "screen": "Siddartha 001",
          "sessionId": "12565"
@@ -493,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:09:16.883Z"
+     "lastSeenAt": "2027-01-01T13:12:16.784Z"
     },
     {
      "venueCode": "RTDM",
@@ -517,7 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:09:16.883Z"
+     "lastSeenAt": "2027-01-01T13:12:16.784Z"
     },
     {
      "venueCode": "SKMD",
@@ -541,14 +535,13 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:09:16.883Z"
+     "lastSeenAt": "2027-01-01T13:12:16.784Z"
     },
     {
      "venueCode": "SUTD",
      "date": "2027-01-01",
      "title": "Reality",
      "times": [
-      "06:10 PM",
       "09:45 PM"
      ],
      "versions": [
@@ -558,11 +551,6 @@
        "format": "2D",
        "shows": [
         {
-         "time": "06:10 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17405"
-        },
-        {
          "time": "09:45 PM",
          "screen": "SUNIL THEATER A/C",
          "sessionId": "17406"
@@ -571,7 +559,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:09:16.883Z"
+     "lastSeenAt": "2027-01-01T13:12:16.784Z"
     }
    ]
   }
