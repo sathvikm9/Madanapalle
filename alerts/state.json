@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T16:05:18.788Z",
+ "generatedAt": "2027-01-01T16:09:18.669Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T16:05:18.559Z",
+   "lastOkAt": "2027-01-01T16:09:18.609Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T16:05:18.729Z",
+   "lastOkAt": "2027-01-01T16:09:17.799Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 398877,
-  "runs": 202,
+  "usedMs": 401340,
+  "runs": 203,
   "outOfTime": false,
-  "avgRunMs": 3043,
-  "lastRunAt": "2027-01-01T16:01:20.217Z",
+  "avgRunMs": 2811,
+  "lastRunAt": "2027-01-01T16:05:20.394Z",
   "quiet": false,
-  "gapMinutes": 4.4,
-  "nextAt": "2027-01-01T16:05:15.986Z",
+  "gapMinutes": 4,
+  "nextAt": "2027-01-01T16:09:15.296Z",
   "reason": null,
-  "lastRunMs": 2877,
-  "usedSeconds": 399
+  "lastRunMs": 2463,
+  "usedSeconds": 401
  },
  "watches": [
   {
@@ -463,31 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:05:18.559Z"
-    },
-    {
-     "venueCode": "MSDR",
-     "date": "2027-01-01",
-     "title": "Rendu Aakashalu",
-     "times": [
-      "09:00 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526713",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "09:00 PM",
-         "screen": "Siddartha 001",
-         "sessionId": "12565"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:05:18.559Z"
+     "lastSeenAt": "2027-01-01T16:09:18.609Z"
     },
     {
      "venueCode": "RTDM",
@@ -511,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:05:18.559Z"
+     "lastSeenAt": "2027-01-01T16:09:18.609Z"
     },
     {
      "venueCode": "SUTD",
@@ -535,7 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:05:18.559Z"
+     "lastSeenAt": "2027-01-01T16:09:18.609Z"
     }
    ]
   }
