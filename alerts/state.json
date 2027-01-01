@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T07:21:17.964Z",
+ "generatedAt": "2027-01-01T07:26:15.407Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 177826,
-  "runs": 89,
+  "usedMs": 180197,
+  "runs": 90,
   "outOfTime": false,
-  "avgRunMs": 1992,
-  "lastRunAt": "2027-01-01T07:17:19.569Z",
+  "avgRunMs": 2144,
+  "lastRunAt": "2027-01-01T07:21:19.494Z",
   "quiet": false,
-  "gapMinutes": 4.1,
-  "nextAt": "2027-01-01T07:21:15.380Z",
+  "gapMinutes": 4.4,
+  "nextAt": "2027-01-01T07:26:15.407Z",
   "reason": null,
-  "lastRunMs": 2054,
-  "usedSeconds": 178
+  "lastRunMs": 2371,
+  "usedSeconds": 180
  },
  "watches": [
   {
@@ -216,13 +216,13 @@
    "releaseDate": "2027-01-01",
    "keepWatching": true,
    "anyMovie": true,
-   "active": true,
+   "active": false,
    "baselined": true,
    "confirmed": [],
    "pending": [],
    "rejectedCount": 0,
    "addedAt": "2026-12-29T01:33:47.626Z",
-   "stoppedAt": null,
+   "stoppedAt": "2027-01-01T07:25:53.290Z",
    "matchedTitle": null,
    "openings": [
     {
