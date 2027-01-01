@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T17:39:17.657Z",
+ "generatedAt": "2027-01-01T17:42:16.616Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T17:39:17.652Z",
+   "lastOkAt": "2027-01-01T17:42:16.428Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T17:39:16.801Z",
+   "lastOkAt": "2027-01-01T17:42:16.610Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 462889,
-  "runs": 238,
+  "usedMs": 465166,
+  "runs": 239,
   "outOfTime": false,
-  "avgRunMs": 1553,
-  "lastRunAt": "2027-01-01T17:37:18.092Z",
+  "avgRunMs": 1843,
+  "lastRunAt": "2027-01-01T17:39:19.207Z",
   "quiet": false,
-  "gapMinutes": 2.1,
-  "nextAt": "2027-01-01T17:39:15.419Z",
+  "gapMinutes": 2.5,
+  "nextAt": "2027-01-01T17:42:15.290Z",
   "reason": null,
-  "lastRunMs": 1312,
-  "usedSeconds": 463
+  "lastRunMs": 2277,
+  "usedSeconds": 465
  },
  "watches": [
   {
