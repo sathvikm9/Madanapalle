@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T16:21:16.745Z",
+ "generatedAt": "2027-01-01T16:24:16.590Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T16:21:16.460Z",
+   "lastOkAt": "2027-01-01T16:24:16.585Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T16:21:16.740Z",
+   "lastOkAt": "2027-01-01T16:24:16.585Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 408864,
-  "runs": 206,
+  "usedMs": 410200,
+  "runs": 207,
   "outOfTime": false,
-  "avgRunMs": 2486,
-  "lastRunAt": "2027-01-01T16:17:19.886Z",
+  "avgRunMs": 2026,
+  "lastRunAt": "2027-01-01T16:21:18.333Z",
   "quiet": false,
-  "gapMinutes": 3.5,
-  "nextAt": "2027-01-01T16:21:15.456Z",
+  "gapMinutes": 2.8,
+  "nextAt": "2027-01-01T16:24:15.315Z",
   "reason": null,
-  "lastRunMs": 2229,
-  "usedSeconds": 409
+  "lastRunMs": 1336,
+  "usedSeconds": 410
  },
  "watches": [
   {
@@ -442,54 +442,6 @@
    "matchedTitle": null,
    "openings": [
     {
-     "venueCode": "ASRM",
-     "date": "2027-01-01",
-     "title": "Reality",
-     "times": [
-      "09:30 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "09:30 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9458"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:21:16.460Z"
-    },
-    {
-     "venueCode": "RTDM",
-     "date": "2027-01-01",
-     "title": "Dada",
-     "times": [
-      "09:20 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00519984",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "09:20 PM",
-         "screen": "RAVI THEATER A/C",
-         "sessionId": "17434"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:21:16.460Z"
-    },
-    {
      "venueCode": "SUTD",
      "date": "2027-01-01",
      "title": "Reality",
@@ -511,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:21:16.460Z"
+     "lastSeenAt": "2027-01-01T16:24:16.585Z"
     }
    ]
   }
