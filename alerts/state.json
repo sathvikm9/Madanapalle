@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T13:14:17.197Z",
+ "generatedAt": "2027-01-01T13:16:18.193Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T13:14:17.162Z",
+   "lastOkAt": "2027-01-01T13:16:17.949Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T13:14:17.115Z",
+   "lastOkAt": "2027-01-01T13:16:18.116Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 281831,
-  "runs": 145,
+  "usedMs": 283502,
+  "runs": 146,
   "outOfTime": false,
-  "avgRunMs": 1636,
-  "lastRunAt": "2027-01-01T13:12:18.459Z",
+  "avgRunMs": 1650,
+  "lastRunAt": "2027-01-01T13:14:18.697Z",
   "quiet": false,
   "gapMinutes": 2.4,
-  "nextAt": "2027-01-01T13:14:15.332Z",
+  "nextAt": "2027-01-01T13:16:15.365Z",
   "reason": null,
-  "lastRunMs": 1496,
-  "usedSeconds": 282
+  "lastRunMs": 1671,
+  "usedSeconds": 284
  },
  "watches": [
   {
@@ -463,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:14:17.162Z"
+     "lastSeenAt": "2027-01-01T13:16:17.949Z"
     },
     {
      "venueCode": "MSDR",
@@ -487,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:14:17.162Z"
+     "lastSeenAt": "2027-01-01T13:16:17.949Z"
     },
     {
      "venueCode": "RTDM",
@@ -511,7 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:14:17.162Z"
+     "lastSeenAt": "2027-01-01T13:16:17.949Z"
     },
     {
      "venueCode": "SKMD",
@@ -535,7 +535,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:14:17.162Z"
+     "lastSeenAt": "2027-01-01T13:16:17.949Z"
     },
     {
      "venueCode": "SUTD",
@@ -559,7 +559,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T13:14:17.162Z"
+     "lastSeenAt": "2027-01-01T13:16:17.949Z"
     }
    ]
   }
