@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T15:56:20.399Z",
+ "generatedAt": "2027-01-01T16:01:18.729Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T15:56:17.098Z",
+   "lastOkAt": "2027-01-01T16:01:18.663Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T15:56:20.396Z",
+   "lastOkAt": "2027-01-01T16:01:18.663Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 390784,
-  "runs": 200,
+  "usedMs": 396000,
+  "runs": 201,
   "outOfTime": false,
-  "avgRunMs": 1777,
-  "lastRunAt": "2027-01-01T15:53:18.083Z",
+  "avgRunMs": 3153,
+  "lastRunAt": "2027-01-01T15:56:22.002Z",
   "quiet": false,
-  "gapMinutes": 2.5,
-  "nextAt": "2027-01-01T15:56:15.251Z",
+  "gapMinutes": 4.5,
+  "nextAt": "2027-01-01T16:01:15.410Z",
   "reason": null,
-  "lastRunMs": 1358,
-  "usedSeconds": 391
+  "lastRunMs": 5216,
+  "usedSeconds": 396
  },
  "watches": [
   {
@@ -463,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T15:56:17.098Z"
+     "lastSeenAt": "2027-01-01T16:01:18.663Z"
     },
     {
      "venueCode": "MSDR",
@@ -487,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T15:56:17.098Z"
+     "lastSeenAt": "2027-01-01T16:01:18.663Z"
     },
     {
      "venueCode": "RTDM",
@@ -511,31 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T15:56:17.098Z"
-    },
-    {
-     "venueCode": "SKMD",
-     "date": "2027-01-01",
-     "title": "VISA: Vintara Saradaga",
-     "times": [
-      "09:00 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526720",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "09:00 PM",
-         "screen": "Sree Krishna A/C",
-         "sessionId": "6848"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T15:56:17.098Z"
+     "lastSeenAt": "2027-01-01T16:01:18.663Z"
     },
     {
      "venueCode": "SUTD",
@@ -559,7 +535,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T15:56:17.098Z"
+     "lastSeenAt": "2027-01-01T16:01:18.663Z"
     }
    ]
   }
