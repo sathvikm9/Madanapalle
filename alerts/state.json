@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T12:52:16.658Z",
+ "generatedAt": "2027-01-01T12:55:16.668Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T12:52:16.643Z",
+   "lastOkAt": "2027-01-01T12:55:16.609Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T12:52:16.655Z",
+   "lastOkAt": "2027-01-01T12:55:16.665Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 268476,
-  "runs": 137,
+  "usedMs": 269775,
+  "runs": 138,
   "outOfTime": false,
-  "avgRunMs": 2131,
-  "lastRunAt": "2027-01-01T12:49:19.091Z",
+  "avgRunMs": 1798,
+  "lastRunAt": "2027-01-01T12:52:18.191Z",
   "quiet": false,
-  "gapMinutes": 3.1,
-  "nextAt": "2027-01-01T12:52:15.447Z",
+  "gapMinutes": 2.6,
+  "nextAt": "2027-01-01T12:55:15.325Z",
   "reason": null,
-  "lastRunMs": 2384,
-  "usedSeconds": 268
+  "lastRunMs": 1299,
+  "usedSeconds": 270
  },
  "watches": [
   {
@@ -446,7 +446,6 @@
      "date": "2027-01-01",
      "title": "Reality",
      "times": [
-      "06:00 PM",
       "09:30 PM"
      ],
      "versions": [
@@ -456,11 +455,6 @@
        "format": "2D",
        "shows": [
         {
-         "time": "06:00 PM",
-         "screen": "ASR Movie Land",
-         "sessionId": "9457"
-        },
-        {
          "time": "09:30 PM",
          "screen": "ASR Movie Land",
          "sessionId": "9458"
@@ -469,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     },
     {
      "venueCode": "MSDR",
@@ -499,7 +493,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     },
     {
      "venueCode": "RTDM",
@@ -529,7 +523,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     },
     {
      "venueCode": "SKMD",
@@ -553,7 +547,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     },
     {
      "venueCode": "SKMD",
@@ -577,7 +571,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     },
     {
      "venueCode": "SUTD",
@@ -607,7 +601,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T12:52:16.643Z"
+     "lastSeenAt": "2027-01-01T12:55:16.609Z"
     }
    ]
   }
