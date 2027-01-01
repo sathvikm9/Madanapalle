@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T10:41:15.245Z",
+ "generatedAt": "2027-01-01T10:41:36.970Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T07:21:17.927Z",
+   "lastOkAt": "2027-01-01T10:41:36.200Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T07:21:17.170Z",
+   "lastOkAt": "2027-01-01T10:41:36.238Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -46,10 +46,10 @@
   "runs": 90,
   "outOfTime": false,
   "avgRunMs": 2144,
-  "lastRunAt": "2027-01-01T10:38:16.712Z",
+  "lastRunAt": "2027-01-01T10:41:16.670Z",
   "quiet": false,
   "gapMinutes": 3.1,
-  "nextAt": "2027-01-01T10:41:15.245Z",
+  "nextAt": "2027-01-01T10:41:34.168Z",
   "reason": null,
   "lastRunMs": 2371,
   "usedSeconds": 180
@@ -424,9 +424,199 @@
      "lastSeenAt": "2027-01-01T07:21:17.927Z"
     }
    ]
+  },
+  {
+   "id": 6,
+   "name": "Any movie",
+   "aliases": [],
+   "releaseDate": "2027-01-01",
+   "keepWatching": true,
+   "anyMovie": true,
+   "active": true,
+   "baselined": true,
+   "confirmed": [],
+   "pending": [],
+   "rejectedCount": 0,
+   "addedAt": "2027-01-01T10:41:34.168Z",
+   "stoppedAt": null,
+   "matchedTitle": null,
+   "openings": [
+    {
+     "venueCode": "ASRM",
+     "date": "2027-01-01",
+     "title": "Reality",
+     "times": [
+      "06:00 PM",
+      "09:30 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "06:00 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9457"
+        },
+        {
+         "time": "09:30 PM",
+         "screen": "ASR Movie Land",
+         "sessionId": "9458"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    },
+    {
+     "venueCode": "MSDR",
+     "date": "2027-01-01",
+     "title": "Rendu Aakashalu",
+     "times": [
+      "06:00 PM",
+      "09:00 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526713",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "06:00 PM",
+         "screen": "Siddartha 001",
+         "sessionId": "12572"
+        },
+        {
+         "time": "09:00 PM",
+         "screen": "Siddartha 001",
+         "sessionId": "12565"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    },
+    {
+     "venueCode": "RTDM",
+     "date": "2027-01-01",
+     "title": "Dada",
+     "times": [
+      "06:00 PM",
+      "09:20 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00519984",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "06:00 PM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17433"
+        },
+        {
+         "time": "09:20 PM",
+         "screen": "RAVI THEATER A/C",
+         "sessionId": "17434"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    },
+    {
+     "venueCode": "SKMD",
+     "date": "2027-01-01",
+     "title": "Mysaa",
+     "times": [
+      "06:00 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00515083",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "06:00 PM",
+         "screen": "Sree Krishna A/C",
+         "sessionId": "6834"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    },
+    {
+     "venueCode": "SKMD",
+     "date": "2027-01-01",
+     "title": "VISA: Vintara Saradaga",
+     "times": [
+      "09:00 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526720",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "09:00 PM",
+         "screen": "Sree Krishna A/C",
+         "sessionId": "6848"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    },
+    {
+     "venueCode": "SUTD",
+     "date": "2027-01-01",
+     "title": "Reality",
+     "times": [
+      "06:10 PM",
+      "09:45 PM"
+     ],
+     "versions": [
+      {
+       "code": "ET00526620",
+       "language": "Telugu",
+       "format": "2D",
+       "shows": [
+        {
+         "time": "06:10 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17405"
+        },
+        {
+         "time": "09:45 PM",
+         "screen": "SUNIL THEATER A/C",
+         "sessionId": "17406"
+        }
+       ]
+      }
+     ],
+     "firstSeenAt": "2027-01-01T10:41:36.200Z",
+     "lastSeenAt": "2027-01-01T10:41:36.200Z"
+    }
+   ]
   }
  ],
  "alerts": [
+  {
+   "at": "2027-01-01T10:41:36.242Z",
+   "text": "👀 Now watching any movie for Fri 1 Jan (added on the Alerts page).\n🎟️ Any movie for Fri 1 Jan: already open\n📍 Sri Krishna: Mysaa, VISA: Vintara Saradaga\n📍 Ravi: Dada\n📍 ASR: Reality\n📍 Mini Siddartha: Rendu Aakashalu\n📍 Sunil: Reality\n\nI'll alert you whenever any movie opens bookings for Fri 1 Jan at the 6 theatres."
+  },
   {
    "at": "2027-01-01T03:30:17.995Z",
    "text": "👀 Still watching Madanapalle bookings\n\n#5 Any movie · Fri 1 Jan · open at 5 theatres\n\n• BookMyShow: ✅ OK, last check 0 min ago\n• District (Sai Chitra): ✅ OK, last check 0 min ago"
