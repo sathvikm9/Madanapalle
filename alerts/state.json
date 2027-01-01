@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T14:30:18.352Z",
+ "generatedAt": "2027-01-01T14:33:16.696Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T14:30:18.296Z",
+   "lastOkAt": "2027-01-01T14:33:16.546Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T14:30:17.899Z",
+   "lastOkAt": "2027-01-01T14:33:16.692Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 333012,
-  "runs": 172,
+  "usedMs": 335339,
+  "runs": 173,
   "outOfTime": false,
-  "avgRunMs": 1913,
-  "lastRunAt": "2027-01-01T14:27:18.763Z",
+  "avgRunMs": 2079,
+  "lastRunAt": "2027-01-01T14:30:19.967Z",
   "quiet": false,
-  "gapMinutes": 2.7,
-  "nextAt": "2027-01-01T14:30:15.681Z",
+  "gapMinutes": 3,
+  "nextAt": "2027-01-01T14:33:15.328Z",
   "reason": null,
-  "lastRunMs": 2025,
-  "usedSeconds": 333
+  "lastRunMs": 2327,
+  "usedSeconds": 335
  },
  "watches": [
   {
@@ -463,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T14:30:18.296Z"
+     "lastSeenAt": "2027-01-01T14:33:16.546Z"
     },
     {
      "venueCode": "MSDR",
@@ -487,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T14:30:18.296Z"
+     "lastSeenAt": "2027-01-01T14:33:16.546Z"
     },
     {
      "venueCode": "RTDM",
@@ -511,7 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T14:30:18.296Z"
+     "lastSeenAt": "2027-01-01T14:33:16.546Z"
     },
     {
      "venueCode": "SKMD",
@@ -535,7 +535,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T14:30:18.296Z"
+     "lastSeenAt": "2027-01-01T14:33:16.546Z"
     },
     {
      "venueCode": "SUTD",
@@ -559,7 +559,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T14:30:18.296Z"
+     "lastSeenAt": "2027-01-01T14:33:16.546Z"
     }
    ]
   }
