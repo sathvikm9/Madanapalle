@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T16:39:17.695Z",
+ "generatedAt": "2027-01-01T16:42:16.942Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T16:39:17.462Z",
+   "lastOkAt": "2027-01-01T16:42:16.907Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T16:39:17.634Z",
+   "lastOkAt": "2027-01-01T16:42:16.936Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 421094,
-  "runs": 213,
+  "usedMs": 423112,
+  "runs": 214,
   "outOfTime": false,
-  "avgRunMs": 2053,
-  "lastRunAt": "2027-01-01T16:36:19.656Z",
+  "avgRunMs": 2039,
+  "lastRunAt": "2027-01-01T16:39:19.247Z",
   "quiet": false,
   "gapMinutes": 2.9,
-  "nextAt": "2027-01-01T16:39:15.305Z",
+  "nextAt": "2027-01-01T16:42:15.396Z",
   "reason": null,
-  "lastRunMs": 2561,
-  "usedSeconds": 421
+  "lastRunMs": 2018,
+  "usedSeconds": 423
  },
  "watches": [
   {
@@ -440,32 +440,7 @@
    "addedAt": "2027-01-01T10:41:34.168Z",
    "stoppedAt": null,
    "matchedTitle": null,
-   "openings": [
-    {
-     "venueCode": "SUTD",
-     "date": "2027-01-01",
-     "title": "Reality",
-     "times": [
-      "09:45 PM"
-     ],
-     "versions": [
-      {
-       "code": "ET00526620",
-       "language": "Telugu",
-       "format": "2D",
-       "shows": [
-        {
-         "time": "09:45 PM",
-         "screen": "SUNIL THEATER A/C",
-         "sessionId": "17406"
-        }
-       ]
-      }
-     ],
-     "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:39:17.462Z"
-    }
-   ]
+   "openings": []
   }
  ],
  "alerts": [
