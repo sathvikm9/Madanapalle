@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-01T16:09:18.669Z",
+ "generatedAt": "2027-01-01T16:13:17.693Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -22,7 +22,7 @@
  ],
  "health": {
   "bms": {
-   "lastOkAt": "2027-01-01T16:09:18.609Z",
+   "lastOkAt": "2027-01-01T16:13:16.922Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -31,7 +31,7 @@
    "lastErrorAt": "2026-12-31T17:37:36.373Z"
   },
   "district": {
-   "lastOkAt": "2027-01-01T16:09:17.799Z",
+   "lastOkAt": "2027-01-01T16:13:17.688Z",
    "failures": 0,
    "broken": false,
    "blocks": 0,
@@ -42,17 +42,17 @@
  },
  "schedule": {
   "day": "2027-01-01",
-  "usedMs": 401340,
-  "runs": 203,
+  "usedMs": 404290,
+  "runs": 204,
   "outOfTime": false,
-  "avgRunMs": 2811,
-  "lastRunAt": "2027-01-01T16:05:20.394Z",
+  "avgRunMs": 2867,
+  "lastRunAt": "2027-01-01T16:09:20.278Z",
   "quiet": false,
-  "gapMinutes": 4,
-  "nextAt": "2027-01-01T16:09:15.296Z",
+  "gapMinutes": 4.1,
+  "nextAt": "2027-01-01T16:13:15.398Z",
   "reason": null,
-  "lastRunMs": 2463,
-  "usedSeconds": 401
+  "lastRunMs": 2950,
+  "usedSeconds": 404
  },
  "watches": [
   {
@@ -463,7 +463,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:09:18.609Z"
+     "lastSeenAt": "2027-01-01T16:13:16.922Z"
     },
     {
      "venueCode": "RTDM",
@@ -487,7 +487,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:09:18.609Z"
+     "lastSeenAt": "2027-01-01T16:13:16.922Z"
     },
     {
      "venueCode": "SUTD",
@@ -511,7 +511,7 @@
       }
      ],
      "firstSeenAt": "2027-01-01T10:41:36.200Z",
-     "lastSeenAt": "2027-01-01T16:09:18.609Z"
+     "lastSeenAt": "2027-01-01T16:13:16.922Z"
     }
    ]
   }
