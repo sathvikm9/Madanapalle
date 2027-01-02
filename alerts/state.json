@@ -1,6 +1,6 @@
 {
  "version": 1,
- "generatedAt": "2027-01-02T03:20:15.463Z",
+ "generatedAt": "2027-01-02T03:25:15.316Z",
  "cityCheckedAt": "2026-12-28T22:39:49.070Z",
  "cityMovies": [
   {
@@ -46,10 +46,10 @@
   "runs": 0,
   "outOfTime": false,
   "avgRunMs": 2472,
-  "lastRunAt": "2027-01-02T03:15:16.923Z",
+  "lastRunAt": "2027-01-02T03:20:16.935Z",
   "quiet": false,
   "gapMinutes": 4.5,
-  "nextAt": "2027-01-02T03:20:15.463Z",
+  "nextAt": "2027-01-02T03:25:15.316Z",
   "reason": null,
   "usedSeconds": 0
  },
